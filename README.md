@@ -137,7 +137,7 @@ Build from Source
 =================
 **Get Source**
 
-    git clone --branch next https://github.com/Luquatic/nchat.git
+    git clone --branch next https://codeberg.org/Luquatic/nchat.git
     cd nchat
 
 Using make.sh script
@@ -1130,7 +1130,7 @@ One can fetch the current `next` copy of a theme from this repository and
 download to the config directory (while nchat is not running). Example
 installing `dracula` theme:
 
-    THEME="dracula" ; curl -L "https://raw.githubusercontent.com/Luquatic/nchat/refs/heads/next/themes/${THEME}/{color.conf,usercolor.conf}" -o ~/.config/nchat/#1
+    THEME="dracula" ; curl -L "https://codeberg.org/Luquatic/nchat/raw/branch/next/themes/${THEME}/{color.conf,usercolor.conf}" -o ~/.config/nchat/#1
 
 ### Generating theme from iTerm2-Color-Schemes
 
