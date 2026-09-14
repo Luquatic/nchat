@@ -402,6 +402,11 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
     static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");
     return helpPrefixCtrl + keyName.substr(8, 1);
   }
+  else if (keyName == "\\33\\133\\64\\66\\73\\65\\165")
+  {
+    static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");
+    return helpPrefixCtrl + ".";
+  }
   else if (std::count(keyName.begin(), keyName.end(), '\\') == 2)
   {
     const std::string keyStr = StrUtil::StrFromOct(keyName);

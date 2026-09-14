@@ -944,10 +944,10 @@ This configuration file holds user interface key bindings. Default content:
     next_chat=KEY_TAB
     next_page=KEY_NPAGE
     ok=KEY_RETURN
-    open=KEY_CTRLV
+    open=KEY_CTRLO
     open_link=KEY_CTRLW
     open_msg=\33\167
-    other_commands_help=KEY_CTRLO
+    other_commands_help=\33\133\64\66\73\65\165
     paste=\33\166
     pin=\33\160
     prev_chat=KEY_BTAB

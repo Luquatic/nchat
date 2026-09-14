@@ -241,7 +241,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "delete_chat", "\\33\\144" }, // alt/opt-d
     { "archive_chat", "\\33\\141" }, // alt/opt-a
     { "pin", "\\33\\160" }, // alt/opt-p
-    { "open", "KEY_CTRLV" },
+    { "open", "KEY_CTRLO" },
     { "open_link", "KEY_CTRLW" },
     { "open_msg", "\\33\\167" }, // alt/opt-w
     { "save", "KEY_CTRLR" },
@@ -250,7 +250,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "select_contact", "\\33\\156" }, // alt/opt-n
     { "forward_msg", "\\33\\162" }, // alt/opt-r
     { "goto_chat", "KEY_CTRLN" },
-    { "other_commands_help", "KEY_CTRLO" },
+    { "other_commands_help", "\\33\\133\\64\\66\\73\\65\\165" }, // ctrl+.
     { "decrease_list_width", "\\33\\54" }, // alt/opt-,
     { "increase_list_width", "\\33\\56" }, // alt/opt-.
     { "terminal_focus_in", "KEY_FOCUS_IN" },
