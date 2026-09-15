@@ -424,10 +424,10 @@ void UiModel::Impl::Init()
   m_VimMode = (UiConfig::GetNum("vim_mode") == 1);
   m_VimInsertEscape = StrUtil::ToWString(UiConfig::GetStr("vim_insert_escape"));
   m_VimInsertEscapeTimeoutMs = UiConfig::GetNum("vim_insert_escape_timeout_ms");
-  m_VimInsertMode = true; // start in insert mode (type immediately, ESC for normal)
+  m_VimInsertMode = false; // start in normal mode, matching Vim
   if (m_VimMode)
   {
-    fputs("\033[6 q", stdout); // steady bar cursor: start in insert mode
+    fputs("\033[2 q", stdout); // steady block cursor: start in normal mode
     fflush(stdout);
   }
 }

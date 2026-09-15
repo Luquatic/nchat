@@ -101,6 +101,7 @@ void UiHistoryView::Draw()
     }
 
     ChatMessage& msg = msgIt->second;
+    const int maxContentWidth = std::max((m_PaddedW * 7) / 10, 1);
 
     int attributeText = isSelectedMessage ? attributeTextSelected : attributeTextNormal;
     int colorPairText = [&]()
@@ -131,7 +132,7 @@ void UiHistoryView::Draw()
         text = StrUtil::Textize(text);
       }
 
-      wlines = StrUtil::WordWrap(StrUtil::ToWString(text), m_PaddedW, false, false, false, 2);
+      wlines = StrUtil::WordWrap(StrUtil::ToWString(text), maxContentWidth, false, false, false, 2);
     }
 
     // Quoted message
@@ -161,7 +162,7 @@ void UiHistoryView::Draw()
         quotedText = "";
       }
 
-      int maxQuoteLen = m_PaddedW - 3;
+      int maxQuoteLen = maxContentWidth - 3;
       std::wstring quote = quoteIndicator + StrUtil::ToWString(quotedText);
       if (StrUtil::WStringWidth(quote) > maxQuoteLen)
       {
@@ -289,7 +290,7 @@ void UiHistoryView::Draw()
             reactionsText = StrUtil::Textize(reactionsText);
           }
 
-          const int maxReactionsLen = m_PaddedW - 4;
+          const int maxReactionsLen = maxContentWidth - 4;
           std::wstring reactions = StrUtil::ToWString(reactionsText);
           if (StrUtil::WStringWidth(reactions) > maxReactionsLen)
           {
@@ -314,54 +315,6 @@ void UiHistoryView::Draw()
       reactionLines = 0;
     }
 
-    for (auto wline = wlines.rbegin(); wline != wlines.rend(); ++wline)
-    {
-      bool isAttachment = (wline->rfind(attachmentIndicator, 0) == 0);
-      bool isQuote = (wline->rfind(quoteIndicator, 0) == 0);
-      bool isReaction = (reactionLines == 1) && (std::distance(wline, wlines.rbegin()) == 0);
-
-      if (isAttachment)
-      {
-        wattron(m_PaddedWin, attributeText | colorPairTextAttachment);
-      }
-      else if (isQuote)
-      {
-        wattron(m_PaddedWin, attributeText | colorPairTextQuoted);
-      }
-      else if (isReaction)
-      {
-        wattron(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
-      }
-      else
-      {
-        wattron(m_PaddedWin, attributeText | colorPairText);
-      }
-
-      const std::wstring wdisp = isReaction ? *wline : StrUtil::TrimPadWString(*wline, m_PaddedW);
-      mvwaddnwstr(m_PaddedWin, y, 0, wdisp.c_str(), std::min((int)wdisp.size(), m_PaddedW));
-
-      if (isAttachment)
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairTextAttachment);
-      }
-      else if (isQuote)
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairTextQuoted);
-      }
-      else if (isReaction)
-      {
-        wattroff(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
-      }
-      else
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairText);
-      }
-
-      if (--y < 0) break;
-    }
-
-    if (y < 0) break;
-
     int attributeName = isSelectedMessage ? attributeNameSelected : attributeNameNormal;
     int colorPairName = [&]()
     {
@@ -381,7 +334,6 @@ void UiHistoryView::Draw()
       return colorPairGroup;
     }();
 
-    wattron(m_PaddedWin, attributeName | colorPairName);
     std::string name = m_Model->GetContactNameLocked(currentChat.first, msg.senderId);
     if (!emojiEnabled)
     {
@@ -419,8 +371,67 @@ void UiHistoryView::Draw()
         L" user " + StrUtil::ToWString(msg.senderId);
     }
 
-    std::wstring wdisp = StrUtil::TrimPadWString(wheader, m_PaddedW);
-    mvwaddnwstr(m_PaddedWin, y, 0, wdisp.c_str(), std::min((int)wdisp.size(), m_PaddedW));
+    int messageWidth = 0;
+    for (const auto& wline : wlines)
+    {
+      messageWidth = std::max(messageWidth, std::min(StrUtil::WStringWidth(wline), maxContentWidth));
+    }
+    const int messageX = msg.isOutgoing ? (m_PaddedW - messageWidth) : 0;
+
+    for (auto wline = wlines.rbegin(); wline != wlines.rend(); ++wline)
+    {
+      bool isAttachment = (wline->rfind(attachmentIndicator, 0) == 0);
+      bool isQuote = (wline->rfind(quoteIndicator, 0) == 0);
+      bool isReaction = (reactionLines == 1) && (std::distance(wline, wlines.rbegin()) == 0);
+
+      if (isAttachment)
+      {
+        wattron(m_PaddedWin, attributeText | colorPairTextAttachment);
+      }
+      else if (isQuote)
+      {
+        wattron(m_PaddedWin, attributeText | colorPairTextQuoted);
+      }
+      else if (isReaction)
+      {
+        wattron(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
+      }
+      else
+      {
+        wattron(m_PaddedWin, attributeText | colorPairText);
+      }
+
+      const int lineWidth = msg.isOutgoing ? messageWidth : m_PaddedW;
+      const std::wstring wdisp = isReaction ? *wline : StrUtil::TrimPadWString(*wline, lineWidth);
+      mvwaddnwstr(m_PaddedWin, y, messageX, wdisp.c_str(), std::min((int)wdisp.size(), lineWidth));
+
+      if (isAttachment)
+      {
+        wattroff(m_PaddedWin, attributeText | colorPairTextAttachment);
+      }
+      else if (isQuote)
+      {
+        wattroff(m_PaddedWin, attributeText | colorPairTextQuoted);
+      }
+      else if (isReaction)
+      {
+        wattroff(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
+      }
+      else
+      {
+        wattroff(m_PaddedWin, attributeText | colorPairText);
+      }
+
+      if (--y < 0) break;
+    }
+
+    if (y < 0) break;
+
+    wattron(m_PaddedWin, attributeName | colorPairName);
+    const int headerWidth = msg.isOutgoing ? std::min(StrUtil::WStringWidth(wheader), m_PaddedW) : m_PaddedW;
+    const int headerX = msg.isOutgoing ? (m_PaddedW - headerWidth) : 0;
+    std::wstring wdisp = StrUtil::TrimPadWString(wheader, headerWidth);
+    mvwaddnwstr(m_PaddedWin, y, headerX, wdisp.c_str(), std::min((int)wdisp.size(), headerWidth));
 
     wattroff(m_PaddedWin, attributeName | colorPairName);
 

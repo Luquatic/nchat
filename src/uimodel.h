@@ -318,7 +318,7 @@ private:
     int m_HelpOffset = 0;
 
     bool m_VimMode = false;
-    bool m_VimInsertMode = true;
+    bool m_VimInsertMode = false;
     std::wstring m_VimInsertEscape;
     int m_VimInsertEscapeTimeoutMs = 0;
     int64_t m_VimInsertEscapeTimeMs = 0;
