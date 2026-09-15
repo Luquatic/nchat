@@ -13,6 +13,7 @@
 #include "log.h"
 #include "protocolutil.h"
 #include "strutil.h"
+#include "sysutil.h"
 #include "timeutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
@@ -86,6 +87,14 @@ void UiHistoryView::Draw()
   wbkgd(m_PaddedWin, attributeTextNormal | colorPairTextRecv | ' ');
 
   m_HistoryShowCount = 0;
+
+  struct ImagePlacement
+  {
+    std::string cacheKey;
+    int y;
+    int x;
+  };
+  std::vector<ImagePlacement> imagePlacements;
 
   bool firstMessage = true;
   int y = m_PaddedH - 1;
@@ -176,13 +185,14 @@ void UiHistoryView::Draw()
     if (!msg.fileInfo.empty())
     {
       FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(msg.fileInfo);
+      const bool isImage = (fileInfo.fileType.rfind("image/", 0) == 0);
 
       // special case handling selection-triggered download, and handling cache's old setting
       static const bool isAttachmentPrefetchAll =
         (AppConfig::GetNum("attachment_prefetch") == AttachmentPrefetchAll);
       static const bool isAttachmentPrefetchSelected =
         (AppConfig::GetNum("attachment_prefetch") == AttachmentPrefetchSelected);
-      if (isAttachmentPrefetchAll || (isSelectedMessage && isAttachmentPrefetchSelected))
+      if (isImage || isAttachmentPrefetchAll || (isSelectedMessage && isAttachmentPrefetchSelected))
       {
         if (!UiModel::IsAttachmentDownloaded(fileInfo) && UiModel::IsAttachmentDownloadable(fileInfo))
         {
@@ -223,6 +233,34 @@ void UiHistoryView::Draw()
 
       std::wstring fileStr = attachmentIndicator + StrUtil::ToWString(fileName + fileStatus);
       wlines.insert(wlines.begin(), fileStr);
+
+      static const bool hasChafa = SysUtil::RunCommand("command -v chafa");
+      if (hasChafa && UiModel::IsAttachmentDownloaded(fileInfo) &&
+          (FileUtil::GetMimeType(fileInfo.filePath).rfind("image/", 0) == 0))
+      {
+        const int imageHeight = std::min(std::max(1, UiConfig::GetNum("attachment_image_max_height")),
+                                         std::max(1, m_PaddedH / 2));
+        const std::string cacheKey = fileInfo.filePath + "|" + std::to_string(maxContentWidth) + "x" +
+          std::to_string(imageHeight);
+        auto imageIt = m_ImageData.find(cacheKey);
+        if (imageIt == m_ImageData.end())
+        {
+          std::string output;
+          const std::string cmd = "chafa --probe off --relative on --exact-size off --animate off --scale max --size " +
+            std::to_string(maxContentWidth) + "x" + std::to_string(imageHeight) + " '" +
+            StrUtil::EscapeSingleQuote(fileInfo.filePath) + "'";
+          if (SysUtil::RunCommand(cmd, &output))
+          {
+            imageIt = m_ImageData.emplace(cacheKey, std::move(output)).first;
+          }
+        }
+
+        if (imageIt != m_ImageData.end())
+        {
+          wlines.insert(std::next(wlines.begin()), imageHeight - 1, L"");
+          wlines.insert(std::next(wlines.begin()), L"\x01" + StrUtil::ToWString(cacheKey));
+        }
+      }
     }
 
     // Reactions
@@ -374,6 +412,7 @@ void UiHistoryView::Draw()
     int messageWidth = 0;
     for (const auto& wline : wlines)
     {
+      if (wline.rfind(L"\x01", 0) == 0) continue;
       messageWidth = std::max(messageWidth, std::min(StrUtil::WStringWidth(wline), maxContentWidth));
     }
     const int messageX = msg.isOutgoing ? (m_PaddedW - messageWidth) : 0;
@@ -381,10 +420,16 @@ void UiHistoryView::Draw()
     for (auto wline = wlines.rbegin(); wline != wlines.rend(); ++wline)
     {
       bool isAttachment = (wline->rfind(attachmentIndicator, 0) == 0);
+      bool isImage = (wline->rfind(L"\x01", 0) == 0);
       bool isQuote = (wline->rfind(quoteIndicator, 0) == 0);
       bool isReaction = (reactionLines == 1) && (std::distance(wline, wlines.rbegin()) == 0);
 
-      if (isAttachment)
+      if (isImage)
+      {
+        const int paddedX = m_X + ((m_X == 0) ? 0 : 1);
+        imagePlacements.push_back({ StrUtil::ToString(wline->substr(1)), m_Y + 1 + y, paddedX + messageX });
+      }
+      else if (isAttachment)
       {
         wattron(m_PaddedWin, attributeText | colorPairTextAttachment);
       }
@@ -402,10 +447,16 @@ void UiHistoryView::Draw()
       }
 
       const int lineWidth = msg.isOutgoing ? messageWidth : m_PaddedW;
-      const std::wstring wdisp = isReaction ? *wline : StrUtil::TrimPadWString(*wline, lineWidth);
-      mvwaddnwstr(m_PaddedWin, y, messageX, wdisp.c_str(), std::min((int)wdisp.size(), lineWidth));
+      if (!isImage)
+      {
+        const std::wstring wdisp = isReaction ? *wline : StrUtil::TrimPadWString(*wline, lineWidth);
+        mvwaddnwstr(m_PaddedWin, y, messageX, wdisp.c_str(), std::min((int)wdisp.size(), lineWidth));
+      }
 
-      if (isAttachment)
+      if (isImage)
+      {
+      }
+      else if (isAttachment)
       {
         wattroff(m_PaddedWin, attributeText | colorPairTextAttachment);
       }
@@ -445,6 +496,23 @@ void UiHistoryView::Draw()
   }
 
   wrefresh(m_PaddedWin);
+
+  if (getenv("KITTY_WINDOW_ID") != nullptr)
+  {
+    printf("\033_Ga=d,d=A\033\\");
+  }
+  const bool dialogActive = m_Model->GetListDialogActiveLocked() ||
+    m_Model->GetFileListDialogActiveLocked() || m_Model->GetMessageDialogActiveLocked();
+  if (!dialogActive)
+  {
+    for (const auto& placement : imagePlacements)
+    {
+      const std::string& data = m_ImageData.at(placement.cacheKey);
+      printf("\033[%d;%dH", placement.y + 1, placement.x + 1);
+      fwrite(data.data(), 1, data.size(), stdout);
+    }
+  }
+  fflush(stdout);
 }
 
 int UiHistoryView::GetHistoryShowCount()

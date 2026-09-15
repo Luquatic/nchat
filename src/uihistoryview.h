@@ -8,6 +8,7 @@
 #pragma once
 
 #include <string>
+#include <unordered_map>
 
 #include "uiviewbase.h"
 
@@ -28,4 +29,5 @@ private:
   int m_PaddedH = 0;
   int m_PaddedW = 0;
   int m_HistoryShowCount = 0;
+  std::unordered_map<std::string, std::string> m_ImageData;
 };

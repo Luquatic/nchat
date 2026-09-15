@@ -196,6 +196,9 @@ Void
 For Wayland-based systems install `wl-clipboard` to enable clipboard
 functionality.
 
+Install `chafa` to render image attachments directly in supported terminals.
+Without it, nchat uses the configured or platform-default attachment viewer.
+
 To support pasting images directly from clipboard `libpng-dev` is needed. On
 X11 systems `libxcb1-dev` and `libx11-dev` are needed as well.
 
@@ -421,6 +424,7 @@ be used for debugging startup crash / hang regressions.
 This configuration file holds general user interface settings. Default content:
 
     attachment_indicator=📎
+    attachment_image_max_height=30
     attachment_open_command=
     away_status_indication=0
     auto_compose_command=
@@ -492,6 +496,12 @@ This configuration file holds general user interface settings. Default content:
 ### attachment_indicator
 
 Specifies text to prefix attachment filenames in message view.
+
+### attachment_image_max_height
+
+Specifies the maximum height in terminal rows for image previews shown directly
+in chat with `chafa`. The preview is also limited to half the history height.
+The default is `30`.
 
 ### attachment_open_command
 

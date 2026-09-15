@@ -4383,6 +4383,7 @@ void UiModel::Impl::SetListDialogActive(bool p_ListDialogActive)
   m_ListDialogActive = p_ListDialogActive;
   SetHelpOffset(0);
   UpdateHelp();
+  UpdateHistory();
 }
 
 bool UiModel::Impl::GetFileListDialogActive()
@@ -4395,6 +4396,7 @@ void UiModel::Impl::SetFileListDialogActive(bool p_FileListDialogActive)
   m_FileListDialogActive = p_FileListDialogActive;
   SetHelpOffset(0);
   UpdateHelp();
+  UpdateHistory();
 }
 
 bool UiModel::Impl::GetMessageDialogActive()
@@ -4407,6 +4409,7 @@ void UiModel::Impl::SetMessageDialogActive(bool p_MessageDialogActive)
   m_MessageDialogActive = p_MessageDialogActive;
   SetHelpOffset(0);
   UpdateHelp();
+  UpdateHistory();
 }
 
 bool UiModel::Impl::GetEditMessageActive()
