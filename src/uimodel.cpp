@@ -3931,6 +3931,12 @@ bool UiModel::Impl::GetChatIsUnread(const std::string& p_ProfileId, const std::s
   return indicateUnread; // @todo: handle isUnreadMention
 }
 
+bool UiModel::Impl::GetChatIsPinned(const std::string& p_ProfileId, const std::string& p_ChatId)
+{
+  const ChatInfo& chatInfo = m_ChatInfos[p_ProfileId][p_ChatId];
+  return chatInfo.isPinned;
+}
+
 std::string UiModel::Impl::GetChatStatus(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
   std::string chatStatus;
@@ -6304,6 +6310,12 @@ bool UiModel::GetChatIsUnreadLocked(const std::string& p_ProfileId, const std::s
 {
   nc_assert(m_ModelMutex.owns_lock());
   return GetImpl().GetChatIsUnread(p_ProfileId, p_ChatId);
+}
+
+bool UiModel::GetChatIsPinnedLocked(const std::string& p_ProfileId, const std::string& p_ChatId)
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatIsPinned(p_ProfileId, p_ChatId);
 }
 
 std::string UiModel::GetChatStatusLocked(const std::string& p_ProfileId, const std::string& p_ChatId)

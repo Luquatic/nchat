@@ -48,6 +48,7 @@ bool UiTextInputDialog::Run()
 
 void UiTextInputDialog::KeyHandler(wint_t p_Key)
 {
+  static const wint_t keyEscape = 27;
   static wint_t keyCancel = UiKeyConfig::GetKey("cancel");
   static wint_t keyQuit = UiKeyConfig::GetKey("quit");
   static wint_t keyOtherCommandsHelp = UiKeyConfig::GetKey("other_commands_help");
@@ -73,7 +74,7 @@ void UiTextInputDialog::KeyHandler(wint_t p_Key)
   {
     m_Model->SetTerminalActive(false);
   }
-  else if (p_Key == keyCancel)
+  else if ((p_Key == keyEscape) || (p_Key == keyCancel))
   {
     m_Result = false;
     m_Running = false;
