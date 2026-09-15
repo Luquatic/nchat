@@ -4513,11 +4513,11 @@ void UiModel::Impl::DesktopNotify(const std::string& p_Name, const std::string& 
         {
           if (output.find("/osascript") != std::string::npos)
           {
-            desktopNotifyCommand = "osascript -e 'display notification \"%1: %2\" with title \"nchat\"'";
+            desktopNotifyCommand = "osascript -e 'display notification \"%2\" with title \"%1\"'";
           }
           else if (output.find("/notify-send") != std::string::npos)
           {
-            desktopNotifyCommand = "notify-send 'nchat' '%1: %2'";
+            desktopNotifyCommand = "notify-send '%1' '%2'";
           }
         }
       }

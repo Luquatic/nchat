@@ -598,13 +598,14 @@ notification when nchat terminal window is active.
 ### desktop_notify_command
 
 Specifies a custom command to use for desktop notifications. The command may
-include `%1` (will be replaced by `sender name` or `group name - sender name`)
-and `%2` (will be replaced by `message text`) enclosed in single quotes (to
-prevent shell injection). Default command used, if not specified:
+include `%1` (the notification title, replaced by `sender name` or
+`group name - sender name`) and `%2` (the notification body, replaced by
+`message text`) enclosed in single quotes (to prevent shell injection). Default
+command used, if not specified:
 
-Linux: `notify-send 'nchat' '%1: %2'`
+Linux: `notify-send '%1' '%2'`
 
-macOS: `osascript -e 'display notification "%1: %2" with title "nchat"'`
+macOS: `osascript -e 'display notification "%2" with title "%1"'`
 
 ### desktop_notify_connectivity
 
