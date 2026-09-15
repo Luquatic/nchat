@@ -1,11 +1,10 @@
 nchat
 =====
 
-This is a WhatsApp-focused fork of
+This is a fork of
 [d99kris/nchat](https://github.com/d99kris/nchat), a terminal-based messaging
-client for Linux and macOS. Telegram remains in the source tree temporarily,
-but is unsupported and disabled by default. Signal remains available as an
-optional build target and is also disabled by default.
+client for Linux and macOS. Currently focussed on Linux. Telegram remains in the source tree temporarily,
+but is unsupported and disabled by default. 
 
 This fork currently publishes source only. Upstream packages and pre-built
 binaries do not include the changes documented here.
@@ -34,8 +33,8 @@ Features
 
 Fork-specific defaults
 ----------------------
-- `Ctrl-x` sends the composed message and `Enter` inserts a line break
-- Vim mode starts enabled; enter Normal mode with `Esc` or `jk`
+- `Enter` sends the composed message and `Shift Enter` inserts a line break
+- Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
 - In Normal mode, `j`/`k` select the next/previous chat and `J`/`K` select a
   newer/older message
 - The status and help bars adapt to the active Vim mode
@@ -96,7 +95,7 @@ Interactive Commands for Selected Message:
 
     Ctrl-d      delete selected message
     Ctrl-r      download attached file
-    Ctrl-v      open/view attached file
+    Ctrl-o      open/view attached file
     Ctrl-w      open link
     Ctrl-x      send reply to selected message
     Ctrl-z      edit selected message
@@ -881,8 +880,8 @@ The default is `250` milliseconds.
 ### vim_mode
 
 Specifies whether to enable vim-style modal editing in the message compose
-entry. Default `1` (enabled). The entry starts in insert mode;
-press `Esc` for normal mode. The current mode is shown as a colored badge in
+entry. Default `1` (enabled). The entry starts in normal mode; use `i`, `a`,
+`A`, or `I` to enter insert mode. The current mode is shown as a colored badge in
 the status bar (configurable via the `vim_*_color` / `vim_*_attr` keys in
 `color.conf`) and as a cursor shape (bar in insert, block in normal).
 
