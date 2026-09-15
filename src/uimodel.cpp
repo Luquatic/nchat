@@ -3896,7 +3896,7 @@ std::string UiModel::Impl::GetContactListName(const std::string& p_ProfileId, co
   }
   else if (contactInfo.isSelf)
   {
-    return "Saved Messages";
+    return "You";
   }
   else if (p_AllowId && chatName.empty())
   {
