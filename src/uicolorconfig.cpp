@@ -92,6 +92,8 @@ void UiColorConfig::Init()
 
     { "dialog_attr", "" },
     { "dialog_attr_selected", "reverse" },
+    { "dialog_border_color_bg", "" },
+    { "dialog_border_color_fg", "" },
     { "dialog_color_bg", "" },
     { "dialog_color_fg", "" },
     { "dialog_shaded_color_bg", "" },
@@ -128,8 +130,15 @@ int UiColorConfig::GetColorPair(const std::string& p_Param)
 
   ++colorPairId;
   const int id = colorPairId;
-  const int fg = GetColorId(m_Config.Get(p_Param + "_fg"));
-  const int bg = GetColorId(m_Config.Get(p_Param + "_bg"));
+  std::string fgConfig = m_Config.Get(p_Param + "_fg");
+  std::string bgConfig = m_Config.Get(p_Param + "_bg");
+  if (p_Param == "dialog_border_color")
+  {
+    if (fgConfig.empty()) fgConfig = m_Config.Get("dialog_color_fg");
+    if (bgConfig.empty()) bgConfig = m_Config.Get("dialog_color_bg");
+  }
+  const int fg = GetColorId(fgConfig);
+  const int bg = GetColorId(bgConfig);
   init_pair(id, fg, bg);
 
   LOG_TRACE("color %s id %d fg %d bg %d", p_Param.c_str(), id, fg, bg);

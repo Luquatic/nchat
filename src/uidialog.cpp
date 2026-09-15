@@ -63,7 +63,7 @@ void UiDialog::SetFooter(const std::string& p_Footer)
 
 void UiDialog::DrawBorder()
 {
-  static int colorPair = UiColorConfig::GetColorPair("dialog_color");
+  static int colorPair = UiColorConfig::GetColorPair("dialog_border_color");
   static int attribute = UiColorConfig::GetAttribute("dialog_attr");
 
   werase(m_BorderWin);

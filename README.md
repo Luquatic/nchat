@@ -992,6 +992,8 @@ This configuration file holds user interface color settings. Default content:
     default_color_fg=
     dialog_attr=
     dialog_attr_selected=reverse
+    dialog_border_color_bg=
+    dialog_border_color_fg=
     dialog_color_bg=
     dialog_color_fg=
     entry_attr=

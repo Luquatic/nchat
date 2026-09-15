@@ -21,6 +21,7 @@
 - After configuration, build a focused target with `cmake --build build --target <target>` rather than rebuilding everything.
 - `./make.sh tests` performs a Telegram-free Release build and then runs all project tests with CTest. For a configured tree, run one test with `ctest --test-dir build -R '^test001$' --output-on-failure` (replace the test name as needed).
 - CI's comprehensive command is `./make.sh all -y`; it also installs dependencies, generates documentation, and installs the program, so it is not the routine local verification command.
+- After completing a build task and testing, rebuild with `NCHAT_PREFIX=/usr/local ./make.sh install`
 
 ## Formatting And Generated Documentation
 
