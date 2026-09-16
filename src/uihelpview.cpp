@@ -27,6 +27,19 @@ void UiHelpView::Draw()
 
   curs_set(0);
 
+  std::wstring vimBadge;
+  if (m_Model->GetVimModeLocked())
+  {
+    if (m_Model->GetVimVisualLocked())
+    {
+      vimBadge = L" VISUAL ";
+    }
+    else
+    {
+      vimBadge = m_Model->GetVimInsertModeLocked() ? L" INSERT " : L" NORMAL ";
+    }
+  }
+
   static std::wstring otherHelpItem = []()
   {
     std::vector<std::wstring> helpItems;
@@ -272,12 +285,12 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimVisualSelectHelpViews;
   static std::vector<std::wstring> vimVisualDefaultHelpViews;
 
-  static int prevW = 0;
-  if (m_W != prevW)
+  static int prevMaxW = 0;
+  const int maxW = m_W - 2 - (int)vimBadge.size();
+  if (maxW != prevMaxW)
   {
-    prevW = m_W;
+    prevMaxW = maxW;
 
-    const int maxW = m_W - 2;
     listDialogHelpViews = GetHelpViews(maxW, listDialogHelpItems, otherHelpItem);
     fileListDialogHelpViews = GetHelpViews(maxW, fileListDialogHelpItems, otherHelpItem);
     messageDialogHelpViews = GetHelpViews(maxW, messageDialogHelpItems, otherHelpItem);
@@ -331,10 +344,24 @@ void UiHelpView::Draw()
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   }
 
-  wstr = L" " + wstr + std::wstring(std::max(m_W - (int)wstr.size(), 0), L' ');
+  wstr = vimBadge + L" " + wstr +
+    std::wstring(std::max(m_W - (int)wstr.size() - (int)vimBadge.size(), 0), L' ');
   mvwaddnwstr(m_Win, 0, 0, wstr.c_str(), std::min((int)wstr.size(), m_W));
 
   wattroff(m_Win, attribute | colorPair);
+
+  if (!vimBadge.empty())
+  {
+    std::string badgeKey = "vim_normal";
+    if (m_Model->GetVimVisualLocked()) badgeKey = "vim_visual";
+    else if (m_Model->GetVimInsertModeLocked()) badgeKey = "vim_insert";
+    int badgePair = UiColorConfig::GetColorPair(badgeKey + "_color");
+    int badgeAttr = UiColorConfig::GetAttribute(badgeKey + "_attr");
+    wattron(m_Win, badgeAttr | badgePair);
+    mvwaddnwstr(m_Win, 0, 0, vimBadge.c_str(), vimBadge.size());
+    wattroff(m_Win, badgeAttr | badgePair);
+  }
+
   wrefresh(m_Win);
 }
 
