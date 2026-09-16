@@ -429,26 +429,35 @@ void UiHistoryView::Draw()
       bool isQuote = (wline->rfind(quoteIndicator, 0) == 0);
       bool isReaction = (reactionLines == 1) && (std::distance(wline, wlines.rbegin()) == 0);
 
+      int lineAttribute = attributeText;
+      int lineColorPair = colorPairText;
+      if (isAttachment)
+      {
+        lineColorPair = colorPairTextAttachment;
+      }
+      else if (isQuote)
+      {
+        lineColorPair = colorPairTextQuoted;
+      }
+      else if (isReaction)
+      {
+        lineAttribute = isSelectedMessage ? attributeTextSelected : attributeTextNormal;
+        lineColorPair = colorPairTextReaction;
+      }
+
+      if (isSelectedMessage)
+      {
+        mvwhline(m_PaddedWin, y, 0, ' ' | lineAttribute | lineColorPair, m_PaddedW);
+      }
+
       if (isImage)
       {
         const int paddedX = m_X + ((m_X == 0) ? 0 : 1);
         imagePlacements.push_back({ StrUtil::ToString(wline->substr(1)), m_Y + 1 + y, paddedX + messageX });
       }
-      else if (isAttachment)
-      {
-        wattron(m_PaddedWin, attributeText | colorPairTextAttachment);
-      }
-      else if (isQuote)
-      {
-        wattron(m_PaddedWin, attributeText | colorPairTextQuoted);
-      }
-      else if (isReaction)
-      {
-        wattron(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
-      }
       else
       {
-        wattron(m_PaddedWin, attributeText | colorPairText);
+        wattron(m_PaddedWin, lineAttribute | lineColorPair);
       }
 
       const int lineWidth = msg.isOutgoing ? messageWidth : m_PaddedW;
@@ -458,24 +467,9 @@ void UiHistoryView::Draw()
         mvwaddnwstr(m_PaddedWin, y, messageX, wdisp.c_str(), std::min((int)wdisp.size(), lineWidth));
       }
 
-      if (isImage)
+      if (!isImage)
       {
-      }
-      else if (isAttachment)
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairTextAttachment);
-      }
-      else if (isQuote)
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairTextQuoted);
-      }
-      else if (isReaction)
-      {
-        wattroff(m_PaddedWin, attributeTextNormal | colorPairTextReaction);
-      }
-      else
-      {
-        wattroff(m_PaddedWin, attributeText | colorPairText);
+        wattroff(m_PaddedWin, lineAttribute | lineColorPair);
       }
 
       if (--y < 0) break;
@@ -487,6 +481,10 @@ void UiHistoryView::Draw()
     const int headerWidth = msg.isOutgoing ? std::min(StrUtil::WStringWidth(wheader), m_PaddedW) : m_PaddedW;
     const int headerX = msg.isOutgoing ? (m_PaddedW - headerWidth) : 0;
     std::wstring wdisp = StrUtil::TrimPadWString(wheader, headerWidth);
+    if (isSelectedMessage)
+    {
+      mvwhline(m_PaddedWin, y, 0, ' ' | attributeName | colorPairName, m_PaddedW);
+    }
     mvwaddnwstr(m_PaddedWin, y, headerX, wdisp.c_str(), std::min((int)wdisp.size(), headerWidth));
 
     wattroff(m_PaddedWin, attributeName | colorPairName);
