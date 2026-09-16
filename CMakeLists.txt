@@ -413,6 +413,8 @@ add_executable(nchat
   src/uimessagedialog.h
   src/uimodel.cpp
   src/uimodel.h
+  src/uiskintonelistdialog.cpp
+  src/uiskintonelistdialog.h
   src/uiscreen.cpp
   src/uiscreen.h
   src/uistatusview.cpp

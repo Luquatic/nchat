@@ -72,6 +72,7 @@ Interactive Commands:
     Ctrl-p      toggle show top bar
     Ctrl-q      quit
     Ctrl-s      insert emoji
+    Alt-k       select default emoji skin tone
     Ctrl-t      send file
     Ctrl-x      send message
     Ctrl-y      toggle show emojis
@@ -434,6 +435,7 @@ This configuration file holds general user interface settings. Default content:
     downloadable_indicator=+
     edited_indicator=✎
     emoji_enabled=1
+    emoji_skin_tone=0
     entry_height=4
     failed_indicator=✗
     file_picker_command=
@@ -634,6 +636,13 @@ been edited.
 ### emoji_enabled
 
 Specifies whether to display emojis. Controlled by Ctrl-y in run-time.
+
+### emoji_skin_tone
+
+Specifies the default skin tone applied to compatible emojis selected for
+messages and reactions. The values are `0` for neutral, `1` for light,
+`2` for medium-light, `3` for medium, `4` for medium-dark, and `5` for dark.
+Controlled by the `select_skin_tone` key in run-time.
 
 ### entry_height
 
@@ -961,6 +970,7 @@ This configuration file holds user interface key bindings. Default content:
     select_contact=\33\156
     select_emoji=KEY_CTRLS
     select_mention=\33\62
+    select_skin_tone=\33\153
     send_msg=KEY_CTRLX
     spell=\33\44
     tab=\33\11

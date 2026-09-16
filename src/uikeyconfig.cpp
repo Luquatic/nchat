@@ -247,6 +247,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "save", "KEY_CTRLR" },
     { "transfer", "KEY_CTRLT" },
     { "select_emoji", "KEY_CTRLS" },
+    { "select_skin_tone", "\\33\\153" }, // alt/opt-k
     { "select_contact", "\\33\\156" }, // alt/opt-n
     { "forward_msg", "\\33\\162" }, // alt/opt-r
     { "goto_chat", "/" },

@@ -41,6 +41,7 @@
 #include "uikeyconfig.h"
 #include "uikeyinput.h"
 #include "uimessagedialog.h"
+#include "uiskintonelistdialog.h"
 #include "uitextinputdialog.h"
 #include "uiview.h"
 
@@ -5848,6 +5849,7 @@ void UiModel::KeyHandler(wint_t p_Key)
 
   static wint_t keyQuit = UiKeyConfig::GetKey("quit");
   static wint_t keySelectEmoji = UiKeyConfig::GetKey("select_emoji");
+  static wint_t keySelectSkinTone = UiKeyConfig::GetKey("select_skin_tone");
   static wint_t keySelectContact = UiKeyConfig::GetKey("select_contact");
   static wint_t keyTransfer = UiKeyConfig::GetKey("transfer");
   static wint_t keyDeleteMsg = UiKeyConfig::GetKey("delete_msg");
@@ -6038,6 +6040,10 @@ void UiModel::KeyHandler(wint_t p_Key)
   else if (p_Key == keySelectEmoji)
   {
     OnKeySelectEmoji();
+  }
+  else if (p_Key == keySelectSkinTone)
+  {
+    OnKeySelectSkinTone();
   }
   else if (p_Key == keySelectContact)
   {
@@ -6626,6 +6632,23 @@ void UiModel::OnKeySelectEmoji()
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().ReinitView();
   }
+}
+
+void UiModel::OnKeySelectSkinTone()
+{
+  const int configuredTone = UiConfig::GetNum("emoji_skin_tone");
+  const EmojiSkinTone currentTone = ((configuredTone >= EmojiSkinToneNeutral) &&
+                                     (configuredTone <= EmojiSkinToneDark)) ?
+                                    static_cast<EmojiSkinTone>(configuredTone) : EmojiSkinToneNeutral;
+  UiDialogParams params(this, "Select Skin Tone", 0.5, 8);
+  UiSkinToneListDialog dialog(params, currentTone);
+  if (dialog.Run())
+  {
+    UiConfig::SetNum("emoji_skin_tone", static_cast<int>(dialog.GetSelectedTone()));
+  }
+
+  std::unique_lock<owned_mutex> lock(m_ModelMutex);
+  GetImpl().ReinitView();
 }
 
 void UiModel::OnKeySelectContact()

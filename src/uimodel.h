@@ -454,6 +454,7 @@ private:
   std::vector<std::string> SelectFile();
   void OnKeyTransfer();
   void OnKeySelectEmoji();
+  void OnKeySelectSkinTone();
   void OnKeySelectContact();
   void OnKeyReact();
   void OnKeyFind();

@@ -8,8 +8,10 @@
 #include "uiemojilistdialog.h"
 
 #include "emojilist.h"
+#include "emojiutil.h"
 #include "log.h"
 #include "strutil.h"
+#include "uiconfig.h"
 #include "uimodel.h"
 
 static std::pair<std::string, std::string> s_NoneOptionTextEmoji("[none]", "");
@@ -37,16 +39,28 @@ UiEmojiListDialog::~UiEmojiListDialog()
 
 std::wstring UiEmojiListDialog::GetSelectedEmoji(bool p_EmojiEnabled)
 {
-  return StrUtil::ToWString(p_EmojiEnabled ? m_SelectedTextEmoji.second : m_SelectedTextEmoji.first);
+  const int configuredTone = UiConfig::GetNum("emoji_skin_tone");
+  const EmojiSkinTone tone = ((configuredTone >= EmojiSkinToneNeutral) &&
+                              (configuredTone <= EmojiSkinToneDark)) ?
+                             static_cast<EmojiSkinTone>(configuredTone) : EmojiSkinToneNeutral;
+  if (!EmojiUtil::SupportsSkinTone(m_SelectedTextEmoji.second))
+  {
+    return StrUtil::ToWString(p_EmojiEnabled ? m_SelectedTextEmoji.second : m_SelectedTextEmoji.first);
+  }
+
+  const std::string emoji = p_EmojiEnabled ? EmojiUtil::ApplySkinTone(m_SelectedTextEmoji.second, tone) :
+                            (m_SelectedTextEmoji.first + EmojiUtil::GetSkinToneText(tone));
+  return StrUtil::ToWString(emoji);
 }
 
 void UiEmojiListDialog::SetSelectedEmoji(const std::string& p_Emoji)
 {
   if (p_Emoji.empty()) return;
 
+  const std::string emoji = EmojiUtil::ApplySkinTone(p_Emoji, EmojiSkinToneNeutral);
   for (auto it = m_TextEmojis.begin(); it != m_TextEmojis.end(); ++it)
   {
-    if (it->second == p_Emoji)
+    if (it->second == emoji)
     {
       m_Index = std::distance(m_TextEmojis.begin(), it);
       break;

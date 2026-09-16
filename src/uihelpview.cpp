@@ -108,6 +108,7 @@ void UiHelpView::Draw()
     AppendHelpItem("find_next", "FindNext", helpItems);
     AppendHelpItem("select_contact", "AddrBook", helpItems);
     AppendHelpItem("select_mention", "Mention", helpItems);
+    AppendHelpItem("select_skin_tone", "SkinTone", helpItems);
     AppendHelpItem("spell", "ExtSpell", helpItems);
     AppendHelpItem("auto_compose", "AutoComp", helpItems);
     AppendHelpItem("describe_image", "DescImg", helpItems);
