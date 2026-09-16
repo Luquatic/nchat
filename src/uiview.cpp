@@ -45,6 +45,9 @@ void UiView::Init()
 {
   m_UiScreen = std::make_shared<UiScreen>();
 
+  const int chatX = (m_ListEnabled && (m_ListWidth > 0)) ? m_ListWidth + 1 : 0;
+  const int chatWidth = m_UiScreen->W() - chatX;
+
   {
     int w = m_UiScreen->W();
     int h = 1;
@@ -64,18 +67,18 @@ void UiView::Init()
   }
 
   {
-    int w = m_UiScreen->W();
+    int w = chatWidth;
     int h = m_EntryHeight;
-    int x = 0;
+    int x = chatX;
     int y = m_UiScreen->H() - m_UiHelpView->H() - h;
     UiViewParams params(x, y, w, h, m_EntryEnabled, m_UiModel);
     m_UiEntryView = std::make_shared<UiEntryView>(params);
   }
 
   {
-    int w = m_UiScreen->W();
+    int w = chatWidth;
     int h = 1;
-    int x = 0;
+    int x = chatX;
     int y = m_UiScreen->H() - m_UiHelpView->H() - m_UiEntryView->H() - h;
     UiViewParams params(x, y, w, h, m_StatusEnabled, m_UiModel);
     m_UiStatusView = std::make_shared<UiStatusView>(params);
@@ -83,8 +86,7 @@ void UiView::Init()
 
   {
     int w = m_ListWidth;
-    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H() -
-      m_UiEntryView->H() - m_UiStatusView->H();
+    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = 0;
     int y = m_UiTopView->H();
     UiViewParams params(x, y, w, h, m_ListEnabled, m_UiModel);
@@ -93,8 +95,7 @@ void UiView::Init()
 
   {
     int w = 1;
-    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H() -
-      m_UiEntryView->H() - m_UiStatusView->H();
+    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = m_UiListView->X() + m_UiListView->W();
     int y = m_UiTopView->H();
     UiViewParams params(x, y, w, h, m_ListEnabled && (m_ListWidth > 0), m_UiModel);
