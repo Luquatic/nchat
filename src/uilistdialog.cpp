@@ -122,6 +122,7 @@ void UiListDialog::KeyHandler(wint_t p_Key)
   {
     m_FilterMode = false;
     UpdateFooter();
+    OnSelect();
   }
   else if ((p_Key == keyRight) || (p_Key == keyOk) || (m_VimMode && !m_FilterMode && (p_Key == L'l')))
   {

@@ -249,7 +249,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "select_emoji", "KEY_CTRLS" },
     { "select_contact", "\\33\\156" }, // alt/opt-n
     { "forward_msg", "\\33\\162" }, // alt/opt-r
-    { "goto_chat", "KEY_CTRLN" },
+    { "goto_chat", "/" },
     { "other_commands_help", "\\33\\133\\64\\66\\73\\65\\165" }, // ctrl+.
     { "decrease_list_width", "\\33\\54" }, // alt/opt-,
     { "increase_list_width", "\\33\\56" }, // alt/opt-.
@@ -264,6 +264,10 @@ void UiKeyConfig::Init(bool p_MapKeys)
 
   const std::string configPath(FileUtil::GetApplicationDir() + std::string("/key.conf"));
   m_Config = Config(configPath, defaultConfig);
+  if (m_Config.Get("goto_chat") == "KEY_CTRLN")
+  {
+    m_Config.Set("goto_chat", "/");
+  }
 
   DetectConflicts();
   InitKeyCodes(p_MapKeys);

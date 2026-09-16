@@ -68,7 +68,7 @@ Interactive Commands:
     Ctrl-f      jump to unread chat
     Ctrl-g      toggle show help bar
     Ctrl-l      toggle show contact list
-    Ctrl-n      goto chat
+    /           goto chat (Vim Normal mode)
     Ctrl-p      toggle show top bar
     Ctrl-q      quit
     Ctrl-s      insert emoji
@@ -715,9 +715,9 @@ Specifies width of chat list.
 
 Specifies whether list dialogs should display the search filter input by user.
 When `vim_mode=1`, list dialogs open in navigation mode: `h`, `j`, `k`, and
-`l` navigate, `/` enters filter mode, Enter applies the filter and returns to
-navigation mode, and Escape clears the filter. When `vim_mode=0`, typing filters
-the list immediately as before.
+`l` navigate, `/` enters filter mode, Enter selects the highlighted result, and
+Escape clears the filter. When `vim_mode=0`, typing filters the list immediately
+as before.
 
 ### mark_read_any_chat
 
@@ -935,7 +935,7 @@ This configuration file holds user interface key bindings. Default content:
     find_next=\33\77
     forward_msg=\33\162
     forward_word=
-    goto_chat=KEY_CTRLN
+    goto_chat=/
     home=KEY_HOME
     increase_list_width=\33\56
     jump_pinned=KEY_CTRLP

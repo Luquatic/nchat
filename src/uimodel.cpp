@@ -5897,6 +5897,13 @@ void UiModel::KeyHandler(wint_t p_Key)
   static wint_t keyDescribeImage = UiKeyConfig::GetKey("describe_image");
   static wint_t keySelectMention = UiKeyConfig::GetKey("select_mention");
 
+  bool isGotoChat = (p_Key == keyGotoChat);
+  if (isGotoChat && iswprint(keyGotoChat))
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    isGotoChat = GetImpl().GetVimMode() && !GetImpl().GetVimInsertMode() && !GetImpl().GetVimVisual();
+  }
+
   if (p_Key == keyTerminalResize)
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
@@ -6112,7 +6119,7 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     OnKeyForwardMsg();
   }
-  else if (p_Key == keyGotoChat)
+  else if (isGotoChat)
   {
     OnKeyGotoChat();
   }
