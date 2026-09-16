@@ -185,7 +185,12 @@ void UiHistoryView::Draw()
     if (!msg.fileInfo.empty())
     {
       FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(msg.fileInfo);
-      const bool isImage = (fileInfo.fileType.rfind("image/", 0) == 0);
+      static const std::set<std::string> imageExtensions =
+      {
+        ".avif", ".bmp", ".gif", ".heic", ".heif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"
+      };
+      const std::string fileExtension = StrUtil::ToLower(FileUtil::GetFileExt(fileInfo.filePath));
+      const bool isImage = (fileInfo.fileType.rfind("image/", 0) == 0) || imageExtensions.count(fileExtension);
 
       // special case handling selection-triggered download, and handling cache's old setting
       static const bool isAttachmentPrefetchAll =
