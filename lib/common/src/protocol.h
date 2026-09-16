@@ -92,7 +92,6 @@ enum MessageType
   SetStatusRequestType,
   CreateChatRequestType,
   SetCurrentChatRequestType,
-  DeferGetSponsoredMessagesRequestType,
   GetAvailableReactionsRequestType,
   SendReactionRequestType,
   GetUnreadReactionsRequestType,
@@ -141,7 +140,6 @@ struct ChatInfo
 {
   std::string id;
   bool isUnread = false;
-  bool isUnreadMention = false; // only required for tgchat
   bool isMuted = false;
   bool isPinned = false;
   bool isArchived = false;
@@ -199,7 +197,6 @@ struct ChatMessage
   std::string quotedText;
   std::string quotedSender;
   std::string fileInfo;
-  std::string link; // only required for tgchat, sponsored msg, not db cached
   std::map<std::string, std::string> mentions; // displayName -> userId, not db cached
   Reactions reactions;
   int64_t timeSent = -1;
@@ -208,7 +205,6 @@ struct ChatMessage
   bool isEdited = false;
   bool isDeleted = false;
   bool isPinned = false;
-  bool hasMention = false; // only required for tgchat, not db cached
 };
 
 enum DownloadFileAction
@@ -405,13 +401,6 @@ public:
   std::string chatId;
 };
 
-class DeferGetSponsoredMessagesRequest : public RequestMessage
-{
-public:
-  virtual MessageType GetMessageType() const { return DeferGetSponsoredMessagesRequestType; }
-  std::string chatId;
-};
-
 class GetAvailableReactionsRequest : public RequestMessage
 {
 public:
@@ -428,7 +417,7 @@ public:
   std::string senderId; // only required for wmchat
   std::string msgId;
   std::string emoji;
-  std::string prevEmoji; // only required for tgchat, to clear reaction
+  std::string prevEmoji; // required by sgchat when replacing or clearing a reaction
 };
 
 class GetUnreadReactionsRequest : public RequestMessage

@@ -34,6 +34,8 @@ private:
 
 protected:
   bool m_ShadeHidden = false;
+  bool m_VimMode = false;
+  bool m_FilterMode = true;
   bool m_Running = true;
   bool m_Result = false;
   std::wstring m_FilterStr;

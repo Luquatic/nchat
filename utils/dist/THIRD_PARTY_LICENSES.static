@@ -13,8 +13,7 @@ macOS uses native frameworks. This fragment is maintained by hand; update it
 when a pinned dependency version changes.
 
 --------------------------------------------------------------------------------
-OpenSSL  3.0.16  (Apache-2.0)
-https://www.openssl.org/
+Apache License 2.0
 --------------------------------------------------------------------------------
 
 
@@ -717,5 +716,4 @@ used in advertising or otherwise to promote the sale, use or other dealings
 in this Software without prior written authorization from The Open Group.
 
 Author:  Keith Packard, MIT X Consortium
-
 

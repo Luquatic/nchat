@@ -13,8 +13,8 @@ name: Release
 # cannot restore another tag's cache; the only shared scope is the default
 # branch. So before tagging a release, run this workflow via workflow_dispatch
 # on `master` (a no-publish dry run) to populate master-scoped ccache / Go /
-# dep / image caches. The subsequent tag run inherits them and skips the cold
-# tdlib compile (otherwise every release rebuilds from scratch, ~1.5 h). Check
+# dep / image caches. The subsequent tag run inherits them and avoids rebuilding
+# unchanged dependencies from scratch. Check
 # the tag run's "Cache restored from key" log line to confirm the hit.
 #
 # Runners are native-arch (no cross-compilation / emulation). For the Linux
@@ -48,8 +48,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     env:
-      # tdlib compilation units need 2-4 GB each; cap parallelism so a cold
-      # ccache (first run / Dockerfile change) does not OOM the runner.
+      # Cap parallelism so a cold build does not OOM the runner.
       JOBS: 2
     steps:
       - name: Checkout
@@ -128,7 +127,7 @@ jobs:
     name: macos-arm64
     runs-on: macos-latest # arm64
     env:
-      # macos-latest is a smaller runner; keep tdlib parallelism modest.
+      # macos-latest is a smaller runner; keep parallelism modest.
       JOBS: 2
     steps:
       - name: Checkout
@@ -158,7 +157,7 @@ jobs:
       # setup-ccache action here: its key is static (compiler + CMakeLists
       # hash), so once written it is never re-saved ("Cache hit occurred on
       # the primary key, not saving cache"), leaving the release build to
-      # recompile tdlib from a stale, flag-mismatched cache every run.
+      # rebuild from a stale, flag-mismatched cache every run.
       - name: Cache dep prefix + ccache + Go caches
         uses: actions/cache@v5
         with:

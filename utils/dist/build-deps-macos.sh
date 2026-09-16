@@ -63,7 +63,7 @@ fetch() {
   tar xf "${tarball}"
 }
 
-# zlib: needed by libpng, libmagic, tdlib. Fetched from the madler/zlib GitHub
+# zlib: needed by libpng and libmagic. Fetched from the madler/zlib GitHub
 # release (byte-identical to upstream) rather than zlib.net/fossils/, whose host
 # intermittently rejects CI/datacenter requests with HTTP 415.
 ZLIB_VERSION=1.3.1
@@ -73,17 +73,6 @@ if ! built "zlib-${ZLIB_VERSION}"; then
     ./configure --prefix="${DEPS}" --static &&
     make -j"${JOBS}" && make install )
   stamp "zlib-${ZLIB_VERSION}"
-fi
-
-# openssl: needed by tdlib (OPENSSL_USE_STATIC_LIBS). --libdir=lib keeps
-# it out of lib64 so a single -L covers everything.
-OPENSSL_VERSION=3.0.16
-if ! built "openssl-${OPENSSL_VERSION}"; then
-  fetch "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz"
-  ( cd "openssl-${OPENSSL_VERSION}" &&
-    ./Configure --prefix="${DEPS}" --libdir=lib no-shared no-tests &&
-    make -j"${JOBS}" && make install_sw )
-  stamp "openssl-${OPENSSL_VERSION}"
 fi
 
 # bzip2 / xz / zstd: libmagic's decompression backends.

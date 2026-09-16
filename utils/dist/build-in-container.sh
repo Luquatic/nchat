@@ -23,7 +23,7 @@ SRC="/src"
 BUILD_DIR="${SRC}/build-dist/${TARGET}"
 STAGE_DIR="${SRC}/dist/nchat-${TARGET}"
 
-# tdlib compilation units need 2-4 GB each; cap jobs by available memory
+# Cap jobs by available memory.
 if [[ -z "${JOBS:-}" ]]; then
   MEM_GB=$(( $(awk '/MemAvailable/ { print $2 }' /proc/meminfo) / 1048576 ))
   JOBS=$(( MEM_GB / 2 ))
@@ -54,7 +54,7 @@ if [[ "${LIBC}" == "musl" ]]; then
   LINKER_FLAGS="-static -no-pie"
 elif [[ "${LIBC}" == "glibc" ]]; then
   DEPS="/opt/nchat-deps"
-  EXTRA_CMAKE_ARGS+=(-DCMAKE_PREFIX_PATH="${DEPS}" -DOPENSSL_ROOT_DIR="${DEPS}")
+  EXTRA_CMAKE_ARGS+=(-DCMAKE_PREFIX_PATH="${DEPS}")
   # HAS_STATIC_EXTLIBS adds -static-libstdc++/-static-libgcc; libc stays
   # dynamic (normal PIE dynamic link, so no -static/-no-pie here).
   # Put the static-deps prefix first on the link search path: clip links a
@@ -108,7 +108,7 @@ BIN="${STAGE_DIR}/bin/nchat"
 # auto-loads nchat.debug whenever it sits beside the binary. -g1 does not change
 # codegen, so the stripped binary is byte-for-byte what a plain Release build
 # produced. Only nchat's own frames carry DWARF (HAS_DEBUG_SYMBOLS scopes -g1 to
-# nchat's targets; tdlib, the Go c-archive and the static deps are DWARF-free).
+# nchat's targets; the Go c-archive and the static deps are DWARF-free).
 # package.sh ships nchat.debug in a separate symbols tarball; extract it next to
 # the installed binary and gdb auto-loads it via the .gnu_debuglink recorded below.
 objcopy --only-keep-debug "${BIN}" "${BIN}.debug"

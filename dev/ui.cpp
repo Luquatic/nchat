@@ -310,8 +310,8 @@ void Ui::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage)
           for (auto& chat : m_Chats[newChatsNotify->profileId])
           {
             const ChatInfo& chatInfo = m_ChatInfos[chat]; 
-            std::cout << chatInfo.id << " un=" << (int)chatInfo.isUnread << " unm=" <<
-              (int)chatInfo.isUnreadMention << " mut=" << (int)chatInfo.isMuted << " t=" << chatInfo.lastMessageTime << "\n";
+            std::cout << chatInfo.id << " un=" << (int)chatInfo.isUnread << " mut=" <<
+              (int)chatInfo.isMuted << " t=" << chatInfo.lastMessageTime << "\n";
           }
         }
       }

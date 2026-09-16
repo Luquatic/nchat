@@ -3,8 +3,7 @@ nchat
 
 This is a fork of
 [d99kris/nchat](https://github.com/d99kris/nchat), a terminal-based messaging
-client for Linux and macOS. Currently focussed on Linux. Telegram remains in the source tree temporarily,
-but is unsupported and disabled by default. 
+client for Linux and macOS. Currently focussed on Linux, WhatsApp, and Signal.
 
 This fork currently publishes source only. Upstream packages and pre-built
 binaries do not include the changes documented here.
@@ -169,27 +168,27 @@ Manually
 
 macOS
 
-    brew install cmake openssl ncurses ccache readline help2man sqlite libmagic go
+    brew install cmake ncurses ccache readline help2man sqlite libmagic go
 
 Arch
 
-    sudo pacman -S ccache cmake file go help2man ncurses openssl readline sqlite zlib base-devel
+    sudo pacman -S ccache cmake file go help2man ncurses readline sqlite zlib base-devel
 
 Debian-based (Ubuntu, Raspbian, etc)
 
-    sudo apt install ccache cmake build-essential help2man libreadline-dev libssl-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev golang
+    sudo apt install ccache cmake build-essential help2man libreadline-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev golang
 
 Fedora
 
-    sudo dnf install git cmake clang golang ccache file-devel file-libs readline-devel openssl-devel ncurses-devel sqlite-devel zlib-devel
+    sudo dnf install git cmake clang golang ccache file-devel file-libs readline-devel ncurses-devel sqlite-devel zlib-devel
 
 Gentoo
 
-    sudo emerge -n dev-util/cmake dev-util/ccache sys-apps/help2man sys-libs/readline dev-libs/openssl sys-libs/ncurses sys-libs/zlib dev-db/sqlite sys-apps/file dev-lang/go
+    sudo emerge -n dev-util/cmake dev-util/ccache sys-apps/help2man sys-libs/readline sys-libs/ncurses sys-libs/zlib dev-db/sqlite sys-apps/file dev-lang/go
 
 Void
 
-    sudo xbps-install base-devel go ccache cmake help2man libmagick-devel readline-devel sqlite-devel file-devel openssl-devel
+    sudo xbps-install base-devel go ccache cmake help2man libmagick-devel readline-devel sqlite-devel file-devel
 
 **Extra Dependencies**
 
@@ -212,15 +211,9 @@ X11 systems `libxcb1-dev` and `libx11-dev` are needed as well.
 
 Advanced Build Options
 ----------------------
-By default nchat requires ~3.5GB RAM to build using G++ and ~1.5GB RAM with
-clang++, but it is possible to reduce the memory needed,
-see [Building on Low Memory Systems](/doc/LOWMEMORY.md).
-
-WhatsApp and the internal Dummy protocol are enabled by default. Telegram and
-Signal are disabled. Signal can be enabled explicitly as described in
-[Signal](/doc/SIGNAL.md). Telegram can still be enabled explicitly while its
-legacy implementation remains in the source tree, but it is unsupported by
-this fork. See [Feature Flags](/doc/FLAGS.md) for all build options.
+WhatsApp and the internal Dummy protocol are enabled by default. Signal is
+disabled and can be enabled explicitly as described in [Signal](/doc/SIGNAL.md).
+See [Feature Flags](/doc/FLAGS.md) for all build options.
 
 
 Getting Started
@@ -295,7 +288,6 @@ This configuration file holds general application settings. Default content:
     coredump_enabled=0
     downloads_dir=
     emoji_list_all=0
-    link_send_preview=1
     logdump_enabled=0
     mentions_quoted=1
     message_delete=1
@@ -356,10 +348,6 @@ specified, the default dir is `~/Downloads` if exists, otherwise `~`.
 
 Specifies whether the emoji dialog should list all emojis, it is otherwise
 restricted to listing emojis that renders properly in common terminals.
-
-### link_send_preview
-
-Legacy Telegram-only setting; it has no effect in the supported WhatsApp build.
 
 ### logdump_enabled
 
@@ -726,6 +714,10 @@ Specifies width of chat list.
 ### listdialog_show_filter
 
 Specifies whether list dialogs should display the search filter input by user.
+When `vim_mode=1`, list dialogs open in navigation mode: `h`, `j`, `k`, and
+`l` navigate, `/` enters filter mode, Enter applies the filter and returns to
+navigation mode, and Escape clears the filter. When `vim_mode=0`, typing filters
+the list immediately as before.
 
 ### mark_read_any_chat
 
@@ -1328,25 +1320,18 @@ includes the source code of the following third-party libraries:
   Copyright 2017 aminroosta -
   [MIT License](/lib/ncutil/ext/sqlite_modern_cpp/License.txt)
 
-- [tdlib](https://github.com/tdlib/td) -
-  Copyright 2014 Aliaksei Levin, Arseny Smirnov -
-  [Boost License](/lib/tgchat/ext/td/LICENSE_1_0.txt)
-
 - [whatsmeow](https://github.com/tulir/whatsmeow) -
   Copyright 2022 Tulir Asokan -
   [MPL License](/lib/wmchat/go/ext/whatsmeow/LICENSE)
 
 Locally built binaries include a combined THIRD_PARTY_LICENSES file.
 
-The [tdlib](https://github.com/tdlib/td),
-[whatsmeow](https://github.com/tulir/whatsmeow) and
+The [whatsmeow](https://github.com/tulir/whatsmeow) and
 [signal](https://github.com/mautrix/signal)
 libraries are actively
 developed and need to be updated and integrated into nchat on a regular
 basis by nchat maintainer(s). To facilitate this there are scripts available
 to update to latest (or a specific) version of these libraries. Example usages:
-
-    ./utils/tdlib-update 8517026
 
     ./utils/whatsmeow-update 7aedaa1
 

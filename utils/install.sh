@@ -20,8 +20,8 @@
 #
 # On glibc Linux (>= 2.28) the glibc build is selected; on musl Linux, on a
 # glibc older than 2.28, or when the glibc version cannot be determined, the
-# musl build; on macOS the arm64 build. The musl build supports Telegram,
-# WhatsApp and Signal, but WhatsApp and Signal require /proc mounted (see
+# musl build; on macOS the arm64 build. On musl, WhatsApp and Signal require
+# /proc mounted (see
 # doc/MUSLGO.md). The full tarball is fetched so the man page comes along.
 #
 # nchat is distributed under the MIT license, see LICENSE for details.

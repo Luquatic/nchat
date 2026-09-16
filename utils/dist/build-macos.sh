@@ -42,11 +42,10 @@ STAGE_DIR="${REPO_DIR}/dist/nchat-${TARGET}"
 # nchat's own frames. strip -S drops the debug map/DWARF but keeps the external
 # symbol table, so the static link is unaffected and only nchat's own frames end
 # up in the detached symbols. Idempotent; runs against the cached prefix each
-# build. (openssl uses --libdir=lib and the rest default to lib on macOS, so a
-# single lib/ sweep covers them.)
+# build. A single lib/ sweep covers them.
 find "${DEPS}/lib" -name '*.a' -exec strip -S {} + 2>/dev/null || true
 
-# tdlib compilation units need 2-4 GB each; cap jobs by physical memory
+# Cap jobs by physical memory.
 if [[ -z "${JOBS:-}" ]]; then
   MEM_GB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
   JOBS=$(( MEM_GB / 2 ))
@@ -77,7 +76,6 @@ cmake -S "${REPO_DIR}" -B "${BUILD_DIR}" "${GENERATOR[@]}" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET}" \
   -DCMAKE_PREFIX_PATH="${DEPS}" \
   -DNCURSES_ROOT_DIR="${DEPS}" \
-  -DOPENSSL_ROOT_DIR="${DEPS}" \
   -DSQLITE_ROOT_DIR="${DEPS}" \
   -DCMAKE_INSTALL_PREFIX="/" \
   -DCMAKE_INSTALL_MANDIR="share/man"
@@ -98,7 +96,7 @@ BIN="${STAGE_DIR}/bin/nchat"
 # bundle is matched to the binary by LC_UUID (which strip -x and the re-sign
 # below both preserve). -g1 does not change codegen, so the stripped binary is
 # what a plain Release build produced. Only nchat's own frames carry DWARF
-# (HAS_DEBUG_SYMBOLS scopes -g1 to nchat's targets; tdlib, the Go c-archive and
+# (HAS_DEBUG_SYMBOLS scopes -g1 to nchat's targets; the Go c-archive and
 # the strip -S'd static deps are DWARF-free). package.sh ships the .dSYM in a
 # separate symbols tarball; extract it next to the installed binary and lldb
 # matches it by LC_UUID (use lldb on macOS — gdb is unsupported on Apple Silicon).

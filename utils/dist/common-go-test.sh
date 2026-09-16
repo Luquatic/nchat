@@ -13,7 +13,7 @@
 # against the higher version, and only breaks where the two straddle an API
 # break. Building the archive is the only way to tell the two apart.
 #
-# This is the cheap part of a static build: no cmake, no tdlib, no static
+# This is the cheap part of a static build: no cmake and no static
 # dependency prefix, no final link — just the one thing a dependency
 # divergence can break. A full static build (utils/dist/build-macos.sh,
 # utils/dist/build-linux.sh) covers the rest and takes far longer.

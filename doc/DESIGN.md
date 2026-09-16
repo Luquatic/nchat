@@ -1,7 +1,7 @@
 Design
 ======
 
-Nchat is a multi-threaded application. Each protocol (i.e. Telegram)
+Nchat is a multi-threaded application. Each protocol (for example, WhatsApp)
 should implement a thread processing `RequestMessage` it received through
 its `SendRequest()` method.
 

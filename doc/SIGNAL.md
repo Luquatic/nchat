@@ -13,7 +13,7 @@ builds, or simply set it when building, example:
 The rationale for currently not enabling Signal by default is that it
 requires several additional dependencies and the build time increase
 noticeable. Meanwhile the number of Signal users is small compared to
-the number of Telegram and WhatsApp users.
+the number of WhatsApp users.
 
 libsignal
 ---------

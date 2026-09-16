@@ -34,10 +34,6 @@
 #include "duchat.h"
 #endif
 
-#ifdef HAS_TELEGRAM
-#include "tgchat.h"
-#endif
-
 #ifdef HAS_WHATSAPP
 #include "wmchat.h"
 #endif
@@ -122,9 +118,6 @@ static std::vector<std::shared_ptr<ProtocolBaseFactory>> GetProtocolFactorys()
   {
 #ifdef HAS_DUMMY
     std::shared_ptr<ProtocolBaseFactory>(new ProtocolFactory<DuChat>()),
-#endif
-#ifdef HAS_TELEGRAM
-    std::shared_ptr<ProtocolBaseFactory>(new ProtocolFactory<TgChat>()),
 #endif
 #ifdef HAS_WHATSAPP
     std::shared_ptr<ProtocolBaseFactory>(new ProtocolFactory<WmChat>()),
@@ -489,10 +482,6 @@ int main(int argc, char* argv[])
 std::string GetFeatures()
 {
   std::vector<std::string> features;
-#if defined(HAS_TELEGRAM)
-  features.push_back("telegram");
-#endif
-
 #if defined(HAS_WHATSAPP)
   features.push_back("whatsapp");
 #endif
@@ -632,7 +621,7 @@ std::shared_ptr<Protocol> SetupProfile()
 void ShowHelp()
 {
   std::cout <<
-    "nchat is a terminal-based messaging client with Telegram, WhatsApp and Signal support.\n"
+    "nchat is a terminal-based messaging client with WhatsApp and Signal support.\n"
     "\n"
     "Usage: nchat [OPTION]\n"
     "\n"

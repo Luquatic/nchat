@@ -2557,16 +2557,7 @@ void UiModel::Impl::OnKeyOpenLink()
   }
 
   std::vector<std::string> msgUrls = StrUtil::ExtractUrlsFromStr(mit->second.text);
-  const std::string linkChatId = mit->second.link;
-  if (!linkChatId.empty())
-  {
-    LOG_DEBUG("create chat %s", linkChatId.c_str());
-    std::shared_ptr<CreateChatRequest> createChatRequest = std::make_shared<CreateChatRequest>();
-    createChatRequest->userId = linkChatId;
-    SendProtocolRequest(profileId, createChatRequest);
-    SetSelectMessageActive(false);
-  }
-  else if (!msgUrls.empty())
+  if (!msgUrls.empty())
   {
     for (const auto& msgUrl : msgUrls)
     {
@@ -3725,12 +3716,8 @@ std::string UiModel::Impl::GetLastMessageId(const std::string& p_ProfileId, cons
     auto messageIt = messages.find(messageId);
     if (messageIt == messages.end()) continue;
 
-    const ChatMessage& lastChatMessage = messageIt->second;
-    if (lastChatMessage.timeSent != std::numeric_limits<int64_t>::max()) // skip sponsored messages
-    {
-      lastMessageId = messageId;
-      break;
-    }
+    lastMessageId = messageId;
+    break;
   }
 
   return lastMessageId;
@@ -3785,7 +3772,6 @@ void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const
   isRead = chatMessage.isOutgoing ? true : chatMessage.isRead;
 
   bool isUnread = !isRead;
-  bool hasMention = chatMessage.hasMention;
   std::unordered_map<std::string, ChatInfo>& profileChatInfos = m_ChatInfos[p_ProfileId];
   if (profileChatInfos.count(p_ChatId))
   {
@@ -3796,7 +3782,7 @@ void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const
     }
 
     static const bool mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
-    if (mutedNotifyUnread || !profileChatInfos[p_ChatId].isMuted || hasMention)
+    if (mutedNotifyUnread || !profileChatInfos[p_ChatId].isMuted)
     {
       static const bool notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
       if (isUnread && (!profileChatInfos[p_ChatId].isUnread || notifyEveryUnread))
@@ -3928,7 +3914,7 @@ bool UiModel::Impl::GetChatIsUnread(const std::string& p_ProfileId, const std::s
   const ChatInfo& chatInfo = m_ChatInfos[p_ProfileId][p_ChatId];
   static const bool mutedIndicateUnread = UiConfig::GetBool("muted_indicate_unread");
   const bool indicateUnread = chatInfo.isUnread && (mutedIndicateUnread || !chatInfo.isMuted);
-  return indicateUnread; // @todo: handle isUnreadMention
+  return indicateUnread;
 }
 
 bool UiModel::Impl::GetChatIsPinned(const std::string& p_ProfileId, const std::string& p_ChatId)
@@ -4117,11 +4103,10 @@ void UiModel::Impl::RequestMessages(const std::string& p_ProfileId, const std::s
     msgFromIdsRequested.insert(fromId);
   }
 
-  const int minLimit = 12; // hack: up to 10 tgchat messages may share same timestamp
   std::shared_ptr<GetMessagesRequest> getMessagesRequest = std::make_shared<GetMessagesRequest>();
   getMessagesRequest->chatId = p_ChatId;
   getMessagesRequest->fromMsgId = fromId;
-  getMessagesRequest->limit = std::max(limit, minLimit);
+  getMessagesRequest->limit = limit;
   LOG_TRACE("request messages in %s from %s limit %d", p_ChatId.c_str(), fromId.c_str(), getMessagesRequest->limit);
   SendProtocolRequest(p_ProfileId, getMessagesRequest);
 }
@@ -4188,8 +4173,8 @@ void UiModel::Impl::SetStatusOnline(const std::string& p_ProfileId, bool p_IsOnl
     // For protocols that only deliver contact presence while we are marked online,
     // announcing offline (going away) stops further presence updates, so any typing
     // or online indicator we last received would get stuck showing. Reset that stale
-    // live activity for this profile. (Protocols that keep streaming presence while
-    // offline, e.g. Telegram, must not do this or they would show stale data.)
+    // live activity for this profile. Protocols that keep streaming presence while
+    // offline must not advertise this feature or they would show stale data.
     bool statusChanged = false;
 
     auto typingIt = m_UsersTyping.find(p_ProfileId);

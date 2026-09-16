@@ -20,6 +20,8 @@
 UiListDialog::UiListDialog(const UiDialogParams& p_Params, bool p_ShadeHidden)
   : UiDialog(p_Params)
   , m_ShadeHidden(p_ShadeHidden)
+  , m_VimMode(UiConfig::GetBool("vim_mode"))
+  , m_FilterMode(!m_VimMode)
 {
   m_Model->SetListDialogActive(true);
 }
@@ -99,6 +101,13 @@ void UiListDialog::KeyHandler(wint_t p_Key)
   {
     m_Model->SetTerminalActive(false);
   }
+  else if (m_VimMode && m_FilterMode && (p_Key == keyEscape))
+  {
+    m_FilterStr.clear();
+    m_FilterMode = false;
+    UpdateList();
+    UpdateFooter();
+  }
   else if ((p_Key == keyEscape) || (p_Key == keyCancel))
   {
     m_Result = false;
@@ -109,7 +118,12 @@ void UiListDialog::KeyHandler(wint_t p_Key)
     m_Result = false;
     m_Running = false;
   }
-  else if ((p_Key == keyRight) || (p_Key == keyOk))
+  else if (m_VimMode && m_FilterMode && (p_Key == keyOk))
+  {
+    m_FilterMode = false;
+    UpdateFooter();
+  }
+  else if ((p_Key == keyRight) || (p_Key == keyOk) || (m_VimMode && !m_FilterMode && (p_Key == L'l')))
   {
     OnSelect();
   }
@@ -119,7 +133,7 @@ void UiListDialog::KeyHandler(wint_t p_Key)
     m_Model->Draw();
     curs_set(0);
   }
-  else if (p_Key == keyLeft)
+  else if ((p_Key == keyLeft) || (m_VimMode && !m_FilterMode && (p_Key == L'h')))
   {
     OnBack();
   }
@@ -131,11 +145,11 @@ void UiListDialog::KeyHandler(wint_t p_Key)
   {
     m_Index += m_H;
   }
-  else if (p_Key == keyUp)
+  else if ((p_Key == keyUp) || (m_VimMode && !m_FilterMode && (p_Key == L'k')))
   {
     m_Index -= 1;
   }
-  else if (p_Key == keyDown)
+  else if ((p_Key == keyDown) || (m_VimMode && !m_FilterMode && (p_Key == L'j')))
   {
     m_Index += 1;
   }
@@ -147,7 +161,12 @@ void UiListDialog::KeyHandler(wint_t p_Key)
   {
     m_Index = std::numeric_limits<int>::max();
   }
-  else if ((p_Key == keyBackspace) || (p_Key == keyBackspaceAlt))
+  else if (m_VimMode && !m_FilterMode && (p_Key == L'/'))
+  {
+    m_FilterMode = true;
+    UpdateFooter();
+  }
+  else if (m_FilterMode && ((p_Key == keyBackspace) || (p_Key == keyBackspaceAlt)))
   {
     if (m_FilterStr.size() > 0)
     {
@@ -156,7 +175,7 @@ void UiListDialog::KeyHandler(wint_t p_Key)
       UpdateFooter();
     }
   }
-  else if (StrUtil::IsValidTextKey(p_Key))
+  else if (m_FilterMode && StrUtil::IsValidTextKey(p_Key))
   {
     m_FilterStr += p_Key;
     UpdateList();
@@ -229,6 +248,13 @@ void UiListDialog::UpdateFooter()
   static const bool listdialogShowFilter = UiConfig::GetBool("listdialog_show_filter");
   if (listdialogShowFilter)
   {
-    SetFooter("Filter: " + StrUtil::ToString(m_FilterStr));
+    if (m_VimMode && !m_FilterMode)
+    {
+      SetFooter("Filter: / | Close: Esc");
+    }
+    else
+    {
+      SetFooter("Filter: " + StrUtil::ToString(m_FilterStr) + (m_VimMode ? " | Cancel: Esc" : ""));
+    }
   }
 }

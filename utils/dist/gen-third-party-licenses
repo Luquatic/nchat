@@ -8,7 +8,7 @@
 #   lib/sgchat/THIRD_PARTY_LICENSES   (Signal / mautrix-signal Go module tree)
 #
 # These fragments are combined at build time (see the top-level CMakeLists.txt)
-# with the hand-maintained fragments (lib/ncutil, lib/tgchat, utils/dist) into
+# with the hand-maintained fragments (lib/ncutil, utils/dist) into
 # the THIRD_PARTY_LICENSES file installed alongside binary distributions.
 #
 # This is a maintainer-only tool, not part of the normal build. Rerun it after

@@ -26,12 +26,10 @@ Feature Flags
 
 Enabling / Disabling Protocol Support
 -------------------------------------
-Protocol components are controlled by the following CMake flags. This fork
-supports WhatsApp; Telegram remains available temporarily as an unsupported
-legacy component, and Signal is optional:
+Protocol components are controlled by the following CMake flags. WhatsApp is
+enabled by default and Signal is optional:
 
     HAS_DUMMY=ON
-    HAS_TELEGRAM=OFF
     HAS_WHATSAPP=ON
     HAS_SIGNAL=OFF
 
@@ -44,12 +42,6 @@ to cmake:
 Similarly the `make.sh` script provides options, example:
 
     ./make.sh --no-whatsapp build
-
-The unsupported legacy Telegram component can be enabled explicitly. It also
-requires `gperf`, which is not installed by `./make.sh deps`:
-
-    NCHAT_CMAKEARGS="-DHAS_TELEGRAM=ON" ./make.sh build
-
 
 Custom CMake Args
 =================

@@ -688,7 +688,6 @@ Third-party components
 
 nchat bundles and links the third-party components listed below, and the
 notices required by their licenses follow. The exact set of components present
-in a given binary depends on the options it was built with (Telegram, WhatsApp
+in a given binary depends on the options it was built with (WhatsApp
 and Signal support, and whether system libraries were linked statically), so
 some components listed here may not be present in every distribution.
-

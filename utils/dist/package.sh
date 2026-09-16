@@ -27,7 +27,7 @@
 #
 # The bare binary is a lower-friction, drop-into-a-bin-dir convenience: it
 # carries no LICENSE or man page. It supports the same protocols as its
-# tarball (Telegram, WhatsApp and Signal).
+# tarball (WhatsApp and Signal).
 #
 # Alongside the artifacts it writes one aggregate checksum file covering
 # everything packaged in the run (rewritten each run, `sha256sum -c` format

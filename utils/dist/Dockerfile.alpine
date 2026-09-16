@@ -9,10 +9,9 @@
 FROM alpine:3.24
 
 RUN apk add --no-cache \
-    bash build-base ccache cmake git gperf linux-headers patch pkgconf samurai \
+    bash build-base ccache cmake git linux-headers patch pkgconf samurai \
     ncurses-dev ncurses-static \
     sqlite-dev sqlite-static \
-    openssl-dev openssl-libs-static \
     zlib-dev zlib-static \
     libpng-dev libpng-static \
     file-dev libmagic-static \

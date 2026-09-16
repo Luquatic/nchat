@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 project(nchat LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 14)
 include(CheckCXXSourceCompiles)
-include(TestBigEndian)
+include(CheckIncludeFileCXX)
 
 # Paths
 if (NOT DEFINED CMAKE_INSTALL_LIBDIR)
@@ -111,34 +111,6 @@ if (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
     list(APPEND CMAKE_PREFIX_PATH ${NCURSES_ROOT_DIR})
   endif()
 
-  # openssl
-  if (DEFINED OPENSSL_ROOT_DIR AND EXISTS "${OPENSSL_ROOT_DIR}")
-    message(STATUS "OpenSSL cmake prefix '${OPENSSL_ROOT_DIR}' (user-specified)")
-  else()
-    execute_process(COMMAND sh "-c"
-                    "command -v brew &> /dev/null && brew --prefix openssl 2> /dev/null | tr -d '\n'"
-                    OUTPUT_VARIABLE OPENSSL_ROOT_DIR)
-    if (EXISTS "${OPENSSL_ROOT_DIR}")
-      message(STATUS "OpenSSL cmake prefix '${OPENSSL_ROOT_DIR}' (homebrew)")
-    else()
-      foreach(FALLBACK_DIR /opt/homebrew/opt/openssl /usr/local/opt/openssl)
-        if (EXISTS "${FALLBACK_DIR}")
-          set(OPENSSL_ROOT_DIR "${FALLBACK_DIR}")
-          break()
-        endif()
-      endforeach()
-      if (EXISTS "${OPENSSL_ROOT_DIR}")
-        message(STATUS "OpenSSL cmake prefix '${OPENSSL_ROOT_DIR}' (fallback)")
-      elseif (EXISTS "/opt/local")
-        set(OPENSSL_ROOT_DIR "/opt/local")
-        message(STATUS "OpenSSL cmake prefix '${OPENSSL_ROOT_DIR}' (macports)")
-      endif()
-    endif()
-  endif()
-  if (EXISTS "${OPENSSL_ROOT_DIR}")
-    list(APPEND CMAKE_PREFIX_PATH ${OPENSSL_ROOT_DIR})
-  endif()
-
   # sqlite
   if (DEFINED SQLITE_ROOT_DIR AND EXISTS "${SQLITE_ROOT_DIR}")
     message(STATUS "SQLite cmake prefix '${SQLITE_ROOT_DIR}' (user-specified)")
@@ -192,7 +164,6 @@ message(STATUS "Static Ext Libs: ${HAS_STATIC_EXTLIBS}")
 if(HAS_STATIC_EXTLIBS)
   set(HAS_SHARED_LIBS OFF)
   set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
-  set(OPENSSL_USE_STATIC_LIBS TRUE)
   if (NOT ${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
     add_link_options(-static-libstdc++ -static-libgcc)
   endif()
@@ -210,10 +181,6 @@ message(STATUS "ASAN: ${HAS_ASAN}")
 # Optional component - Dummy Protocol
 option(HAS_DUMMY "Dummy" ON)
 message(STATUS "Dummy: ${HAS_DUMMY}")
-
-# Optional component - Telegram
-option(HAS_TELEGRAM "Telegram" OFF)
-message(STATUS "Telegram: ${HAS_TELEGRAM}")
 
 # Optional component - WhatsApp
 option(HAS_WHATSAPP "WhatsApp" ON)
@@ -286,18 +253,6 @@ if((HAS_WHATSAPP OR HAS_SIGNAL) AND (NOT GO_VERSION VERSION_GREATER_EQUAL GO_VER
   message(FATAL_ERROR "Go version ${GO_VERSION} (need >= ${GO_VERSION_MIN} to build WhatsApp or Signal)")
 endif()
 
-# Check Little/Big Endian for tdlib requirement
-test_big_endian(IS_BIG_ENDIAN)
-if(IS_BIG_ENDIAN)
-  message(STATUS "Endian: Big")
-  if(HAS_TELEGRAM)
-    message(WARNING "Telegram requires little endian, auto-disabling")
-	set(HAS_TELEGRAM OFF)
-  endif()
-else()
-  message(STATUS "Endian: Little")
-endif()
-
 # Common compiler and linking flags
 if(HAS_ASAN)
   set(NCHAT_CFLAGS -fsanitize=address -fno-omit-frame-pointer)
@@ -309,7 +264,7 @@ endif()
 # into a detached nchat.debug / .dSYM after the build. Applied via
 # target_common_config() below, so it is scoped to nchat's own targets (the
 # nchat executable and the ncutil / *chat libraries) and deliberately excludes
-# the heavy vendored subbuilds — tdlib and the whatsmeow/signalmeow Go
+# the heavy vendored whatsmeow/signalmeow Go
 # c-archives — so only nchat's own frames land in the shipped symbols artifacts
 # (the Go archives are additionally built -ldflags=-w; see lib/*/go/CMakeLists).
 # -g1 emits function + line tables (enough to resolve a backtrace to
@@ -490,9 +445,6 @@ add_subdirectory(lib/ncutil)
 if(HAS_DUMMY)
   add_subdirectory(lib/duchat)
 endif()
-if(HAS_TELEGRAM)
-  add_subdirectory(lib/tgchat)
-endif()
 if(HAS_COMBINED_GOLIB)
   # Combined WhatsApp+Signal c-archive; added before the protocol dirs so its
   # ref-cgogostat target and LIBSIGNAL_FFI_PATH / GO_LIBRARIES are available when
@@ -541,14 +493,6 @@ if(HAS_DUMMY)
   target_compile_definitions(nchat PRIVATE HAS_DUMMY="${HAS_DUMMY}")
   if(NOT HAS_DYNAMICLOAD)
     target_link_libraries(nchat PUBLIC duchat)
-  endif()
-endif()
-
-if(HAS_TELEGRAM)
-  target_include_directories(nchat PRIVATE "lib/tgchat/src")
-  target_compile_definitions(nchat PRIVATE HAS_TELEGRAM="${HAS_TELEGRAM}")
-  if(NOT HAS_DYNAMICLOAD)
-    target_link_libraries(nchat PUBLIC tgchat)
   endif()
 endif()
 
@@ -617,9 +561,6 @@ endif()
 set(TPL_FRAGMENTS
   "${TPL_PREAMBLE}"
   "${CMAKE_CURRENT_SOURCE_DIR}/lib/ncutil/THIRD_PARTY_LICENSES")
-if(HAS_TELEGRAM)
-  list(APPEND TPL_FRAGMENTS "${CMAKE_CURRENT_SOURCE_DIR}/lib/tgchat/THIRD_PARTY_LICENSES")
-endif()
 if(HAS_WHATSAPP)
   list(APPEND TPL_FRAGMENTS "${CMAKE_CURRENT_SOURCE_DIR}/lib/wmchat/THIRD_PARTY_LICENSES")
 endif()
@@ -669,8 +610,6 @@ if(HAS_SHARED_LIBS)
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/bin/nchat"
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_MANDIR}/man1/nchat.1"
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libncutil${CMAKE_SHARED_LIBRARY_SUFFIX}"
-    COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libtdclientshared${CMAKE_SHARED_LIBRARY_SUFFIX}"
-    COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libtgchat${CMAKE_SHARED_LIBRARY_SUFFIX}"
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libduchat${CMAKE_SHARED_LIBRARY_SUFFIX}"
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libwmchat${CMAKE_SHARED_LIBRARY_SUFFIX}"
     COMMAND "${CMAKE_COMMAND}" -E remove "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libsgchat${CMAKE_SHARED_LIBRARY_SUFFIX}"
@@ -717,14 +656,6 @@ if(CMAKE_BUILD_TYPE MATCHES "Debug")
     target_compile_definitions(devnchat PRIVATE HAS_DUMMY="${HAS_DUMMY}")
     if(NOT HAS_DYNAMICLOAD)
       target_link_libraries(devnchat PUBLIC duchat)
-    endif()
-  endif()
-
-  if(HAS_TELEGRAM)
-    target_include_directories(devnchat PRIVATE "lib/tgchat/src")
-    target_compile_definitions(devnchat PRIVATE HAS_TELEGRAM="${HAS_TELEGRAM}")
-    if(NOT HAS_DYNAMICLOAD)
-      target_link_libraries(devnchat PUBLIC tgchat)
     endif()
   endif()
 
@@ -775,7 +706,7 @@ if(HAS_WHATSAPP AND HAS_SIGNAL)
   # Order the check after every end product. Depending on nchat alone is not
   # enough - in a dynamic-load build it does not depend on the protocol libraries,
   # so the check would then run in the middle of the build output.
-  foreach(NCHAT_TARGET nchat devnchat duchat tgchat wmchat sgchat)
+  foreach(NCHAT_TARGET nchat devnchat duchat wmchat sgchat)
     if(TARGET ${NCHAT_TARGET})
       add_dependencies(checkgodeps ${NCHAT_TARGET})
     endif()

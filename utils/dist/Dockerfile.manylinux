@@ -26,10 +26,10 @@ ENV PATH=${DEPS}/bin:/usr/local/go/bin:${PATH} \
     CPPFLAGS=-I${DEPS}/include \
     LDFLAGS=-L${DEPS}/lib
 
-# Build tooling not present in the base image (ninja/gperf via EPEL). gcc 14
+# Build tooling not present in the base image (ninja via EPEL). gcc 14
 # (gcc-toolset) and cmake ship in the base and are already on PATH.
 RUN dnf install -y epel-release && \
-    dnf install -y ninja-build gperf patch diffutils which xz bzip2 file-libs \
+    dnf install -y ninja-build patch diffutils which xz bzip2 file-libs \
       perl-IPC-Cmd perl-Data-Dumper && \
     dnf clean all
 
@@ -46,7 +46,7 @@ RUN set -euo pipefail; \
 
 # --- Static dependency builds (one layer each for docker-cache reuse) ---
 
-# zlib: needed by libpng, libmagic, tdlib. Fetched from the madler/zlib GitHub
+# zlib: needed by libpng and libmagic. Fetched from the madler/zlib GitHub
 # release (byte-identical to upstream) rather than zlib.net/fossils/, whose host
 # intermittently rejects CI/datacenter requests with HTTP 415.
 ARG ZLIB_VERSION=1.3.1
@@ -56,16 +56,6 @@ RUN set -euo pipefail; \
     ./configure --prefix="${DEPS}" --static; \
     make -j"$(nproc)"; make install; \
     cd ..; rm -rf "zlib-${ZLIB_VERSION}"
-
-# openssl: needed by tdlib (OPENSSL_USE_STATIC_LIBS). --libdir=lib keeps it
-# out of lib64 so a single -L covers everything.
-ARG OPENSSL_VERSION=3.0.16
-RUN set -euo pipefail; \
-    curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" | tar xz; \
-    cd "openssl-${OPENSSL_VERSION}"; \
-    ./Configure --prefix="${DEPS}" --libdir=lib no-shared no-tests; \
-    make -j"$(nproc)"; make install_sw; \
-    cd ..; rm -rf "openssl-${OPENSSL_VERSION}"
 
 # bzip2 / xz / zstd: libmagic's decompression backends.
 ARG BZIP2_VERSION=1.0.8

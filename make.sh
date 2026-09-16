@@ -28,7 +28,6 @@ show_usage()
   echo "usage: make.sh [OPTIONS] ACTION"
   echo ""
   echo "Options:"
-  echo "  --no-telegram   - build without telegram support"
   echo "  --no-whatsapp   - build without whatsapp support"
   echo "  --yes,-y        - non-interactive mode, assume yes"
   echo ""
@@ -115,10 +114,6 @@ while [[ ${#} -gt 0 ]]; do
       INSTALL="1"
       ;;
 
-    --no-telegram)
-      CMAKEARGS="-DHAS_TELEGRAM=OFF ${CMAKEARGS}"
-      ;;
-
     --no-whatsapp)
       CMAKEARGS="-DHAS_WHATSAPP=OFF ${CMAKEARGS}"
       ;;
@@ -138,11 +133,6 @@ while [[ ${#} -gt 0 ]]; do
   esac
   shift
 done
-
-# Telegram is not supported by this fork and is excluded from test builds.
-if [[ "${TESTS}" == "1" ]]; then
-  CMAKEARGS="-DHAS_TELEGRAM=OFF ${CMAKEARGS}"
-fi
 
 # detect os / distro
 OS="$(uname)"
@@ -165,11 +155,11 @@ if [[ "${DEPS}" == "1" ]]; then
     WL_CLIPBOARD=$([[ "$XDG_SESSION_TYPE" == "wayland" || -n "$WAYLAND_DISPLAY" ]] && echo "wl-clipboard")
 
     if [[ "${DISTRO}" == "Ubuntu" ]]; then
-      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libssl-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
       sudo apt ${YES} install golang-1.23 || exiterr "deps failed (${DISTRO} apt golang), exiting."
       sudo update-alternatives --install /usr/bin/go go /usr/lib/go-1.23/bin/go 123 || exiterr "deps failed (${DISTRO} select golang), exiting."
     elif [[ "${DISTRO}" == "Debian GNU/Linux" ]] || [[ "${DISTRO}" == "Devuan GNU/Linux" ]]; then
-      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libssl-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
       RELEASE=$(lsb_release -a | grep 'Codename:' | awk -F':' '{print $2}' | awk '{$1=$1;print}')
       if [[ "${RELEASE}" == "trixie" ]] || [[ "${RELEASE}" == "excalibur" ]]; then
         sudo apt ${YES} install golang-go || exiterr "deps failed (${DISTRO} ${RELEASE}), exiting."
@@ -188,22 +178,22 @@ if [[ "${DEPS}" == "1" ]]; then
         exiterr "deps failed (${DISTRO} ${RELEASE}), exiting."
       fi
     elif [[ "${DISTRO}" == "Raspbian GNU/Linux" ]] || [[ "${DISTRO}" == "Pop!_OS" ]]; then
-      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libssl-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev golang ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo apt update && sudo apt ${YES} install ccache cmake build-essential help2man libreadline-dev libncurses-dev libncursesw5-dev ncurses-doc zlib1g-dev libsqlite3-dev libmagic-dev golang ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Gentoo" ]]; then
       WL_CLIPBOARD=${WL_CLIPBOARD:+gui-apps/$WL_CLIPBOARD}
-      sudo emerge -n dev-build/cmake dev-util/ccache sys-apps/help2man sys-libs/readline dev-libs/openssl sys-libs/ncurses sys-libs/zlib dev-db/sqlite sys-apps/file dev-lang/go ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo emerge -n dev-build/cmake dev-util/ccache sys-apps/help2man sys-libs/readline sys-libs/ncurses sys-libs/zlib dev-db/sqlite sys-apps/file dev-lang/go ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Fedora Linux" ]]; then
-      sudo dnf ${YES} install git cmake clang golang ccache file-devel file-libs readline-devel openssl-devel ncurses-devel sqlite-devel zlib-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo dnf ${YES} install git cmake clang golang ccache file-devel file-libs readline-devel ncurses-devel sqlite-devel zlib-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Arch Linux" ]] || [[ "${DISTRO}" == "Arch Linux ARM" ]] || [[ "${DISTRO}" == "EndeavourOS" ]]; then
-      sudo pacman -S ccache cmake file go help2man ncurses openssl readline sqlite zlib base-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo pacman -S ccache cmake file go help2man ncurses readline sqlite zlib base-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Void" ]]; then
-      sudo xbps-install ${YES} base-devel go ccache cmake help2man libmagick-devel readline-devel sqlite-devel file-devel openssl-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo xbps-install ${YES} base-devel go ccache cmake help2man libmagick-devel readline-devel sqlite-devel file-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Alpine Linux" ]]; then
-      sudo apk add git build-base cmake ncurses-dev openssl-dev sqlite-dev file-dev go linux-headers zlib-dev ccache readline ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo apk add git build-base cmake ncurses-dev sqlite-dev file-dev go linux-headers zlib-dev ccache readline ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "openSUSE Tumbleweed" ]]; then
-      sudo zypper install ${YES} -t pattern devel_C_C++ && sudo zypper install ${YES} go ccache cmake libopenssl-devel sqlite3-devel file-devel readline-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      sudo zypper install ${YES} -t pattern devel_C_C++ && sudo zypper install ${YES} go ccache cmake sqlite3-devel file-devel readline-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Chimera" ]]; then
-      doas apk add git cmake clang go ccache readline-devel openssl-devel ncurses-devel sqlite-devel zlib-devel file-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
+      doas apk add git cmake clang go ccache readline-devel ncurses-devel sqlite-devel zlib-devel file-devel ${WL_CLIPBOARD} || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Rocky Linux" ]]; then
       eval $(grep "^VERSION_ID=" /etc/os-release 2> /dev/null)
       MAJOR="${VERSION_ID%%.*}"
@@ -212,17 +202,17 @@ if [[ "${DEPS}" == "1" ]]; then
       if [[ ${MAJOR} -ge 9 ]]; then
         EXTRA_REPOSITORY="crb"
       fi
-      sudo yum config-manager --set-enabled ${EXTRA_REPOSITORY} && sudo yum ${YES} groupinstall "Development Tools" && sudo yum ${YES} install git go cmake readline-devel openssl-devel ncurses-devel zlib-devel sqlite-devel file-devel || exiterr "deps failed (${DISTRO}), exiting."
+      sudo yum config-manager --set-enabled ${EXTRA_REPOSITORY} && sudo yum ${YES} groupinstall "Development Tools" && sudo yum ${YES} install git go cmake readline-devel ncurses-devel zlib-devel sqlite-devel file-devel || exiterr "deps failed (${DISTRO}), exiting."
     elif [[ "${DISTRO}" == "Termux" ]]; then
-      pkg install cmake clang golang ccache file readline libsqlite openssl libandroid-wordexp || exiterr "deps failed (${DISTRO}), exiting."
+      pkg install cmake clang golang ccache file readline libsqlite libandroid-wordexp || exiterr "deps failed (${DISTRO}), exiting."
     else
       exiterr "deps failed (unsupported linux distro ${DISTRO}), exiting."
     fi
   elif [[ "${OS}" == "Darwin" ]]; then
     if command -v brew &> /dev/null; then
-      HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install go cmake openssl ncurses ccache readline sqlite libmagic 2> >(grep -vE "already installed|To reinstall|brew reinstall" >&2) || exiterr "deps failed (${OS} brew), exiting."
+      HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install go cmake ncurses ccache readline sqlite libmagic 2> >(grep -vE "already installed|To reinstall|brew reinstall" >&2) || exiterr "deps failed (${OS} brew), exiting."
     elif command -v port &> /dev/null; then
-      sudo port -N install go cmake openssl ncurses ccache readline sqlite3 libmagic || exiterr "deps failed (${OS} port), exiting."
+      sudo port -N install go cmake ncurses ccache readline sqlite3 libmagic || exiterr "deps failed (${OS} port), exiting."
     else
       exiterr "deps failed (${OS} missing brew and port), exiting."
     fi
@@ -243,7 +233,6 @@ if [[ "${SRC}" == "1" ]]; then
              lib/duchat/src/*.{cpp,h} \
              lib/ncutil/src/*.{cpp,h} \
              lib/sgchat/src/*.{cpp,h} \
-             lib/tgchat/src/*.{cpp,h} \
              lib/wmchat/src/*.{cpp,h} \
              tests/*.{cpp,h} \
     || exiterr "unrustify failed, exiting."
@@ -312,10 +301,7 @@ if [[ "${BUILD}" == "1" ]] || [[ "${DEBUG}" == "1" ]]; then
   # memory in MB rounded to nearest 512
   MEM=$(( (${MEM_BYTES} + (256 * ${MEM_DIVISOR})) / (512 * ${MEM_DIVISOR}) * 512 ))
 
-  MEM_NEEDED_PER_CORE="3584" # tdlib under g++ needs 3.5 GB
-  if [[ "$(${CXX:-c++} -dM -E -x c++ - < /dev/null | grep CLANG_ATOMIC > /dev/null ; echo ${?})" == "0" ]]; then
-    MEM_NEEDED_PER_CORE="1536" # tdlib under clang++ needs 1.5 GB
-  fi
+  MEM_NEEDED_PER_CORE="1536"
 
   MEM_MAX_THREADS="$((${MEM} / ${MEM_NEEDED_PER_CORE}))"
   if [[ "${MEM_MAX_THREADS}" == "0" ]]; then

@@ -30,7 +30,6 @@ void AppConfig::Init()
     { "coredump_enabled", "0" },
     { "downloads_dir", "" },
     { "emoji_list_all", "0" },
-    { "link_send_preview", "1" },
     { "logdump_enabled", "0" },
     { "mentions_quoted", "1" },
     { "message_delete", "1" },

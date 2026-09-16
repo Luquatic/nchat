@@ -852,7 +852,6 @@ void WmNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMute
     ChatInfo chatInfo;
     chatInfo.id = std::string(p_ChatId);
     chatInfo.isUnread = (p_IsUnread == 1);
-    chatInfo.isUnreadMention = false; // not supported in wa
     chatInfo.isMuted = (p_IsMuted == 1);
     chatInfo.isPinned = (p_IsPinned == 1);
     chatInfo.isArchived = (p_IsArchived == 1);
