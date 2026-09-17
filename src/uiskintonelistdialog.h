@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "emojiutil.h"
 #include "uilistdialog.h"
 
@@ -25,5 +27,6 @@ protected:
   virtual void UpdateList();
 
 private:
+  std::vector<EmojiSkinTone> m_Tones;
   EmojiSkinTone m_SelectedTone = EmojiSkinToneNeutral;
 };

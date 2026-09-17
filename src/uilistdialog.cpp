@@ -21,7 +21,7 @@ UiListDialog::UiListDialog(const UiDialogParams& p_Params, bool p_ShadeHidden)
   : UiDialog(p_Params)
   , m_ShadeHidden(p_ShadeHidden)
   , m_VimMode(UiConfig::GetBool("vim_mode"))
-  , m_FilterMode(!m_VimMode)
+  , m_FilterMode(true)
 {
   m_Model->SetListDialogActive(true);
 }

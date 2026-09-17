@@ -6645,6 +6645,7 @@ void UiModel::OnKeySelectSkinTone()
   if (dialog.Run())
   {
     UiConfig::SetNum("emoji_skin_tone", static_cast<int>(dialog.GetSelectedTone()));
+    UiConfig::Save();
   }
 
   std::unique_lock<owned_mutex> lock(m_ModelMutex);

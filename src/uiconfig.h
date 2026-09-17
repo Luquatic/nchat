@@ -16,6 +16,7 @@ class UiConfig
 public:
   static void Init();
   static void Cleanup();
+  static void Save();
   static bool GetBool(const std::string& p_Param);
   static void SetBool(const std::string& p_Param, const bool& p_Value);
   static std::string GetStr(const std::string& p_Param);

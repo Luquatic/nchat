@@ -99,6 +99,11 @@ void UiConfig::Cleanup()
   m_Config.Save();
 }
 
+void UiConfig::Save()
+{
+  m_Config.Save();
+}
+
 bool UiConfig::GetBool(const std::string& p_Param)
 {
   return m_Config.Get(p_Param) == "1";
