@@ -132,6 +132,7 @@ void UiHelpView::Draw()
     std::vector<std::wstring> helpItems;
     AppendHelpItem("send_msg", "Send", helpItems);
     helpItems.push_back(L"j/k Chats");
+    helpItems.push_back(L"gg/G First/Last");
     helpItems.push_back(L"J/K Messages");
     helpItems.push_back(L"h/l Cursor");
     helpItems.push_back(L"w/b Words");

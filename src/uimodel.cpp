@@ -1255,6 +1255,17 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
   int& entryPos = m_EntryPos[m_CurrentChat.first][m_CurrentChat.second];
   int n = (int)entryStr.size();
 
+  auto selectChatIndex = [this](int p_Index)
+  {
+    AnyUserKeyInput();
+    if (GetEditMessageActive() || m_ChatVec.empty()) return;
+
+    m_CurrentChatIndex = p_Index;
+    m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
+    OnCurrentChatChanged();
+    SetSelectMessageActive(false);
+  };
+
   // ESC: clear pending state / exit visual
   if (p_Key == ESC)
   {
@@ -1390,9 +1401,17 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     m_VimPendingKey = 0;
     if (p_Key == L'g')
     {
-      entryPos = 0; // gg → buffer start
-      UpdateEntry();
+      if (!m_VimVisual)
+      {
+        selectChatIndex(0);
+      }
+      else
+      {
+        entryPos = 0;
+        UpdateEntry();
+      }
     }
+    m_VimCount = 0;
     return;
   }
 
@@ -1406,6 +1425,13 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
 
   int count = (m_VimCount > 0) ? m_VimCount : 1;
   bool haveOp = (m_VimPendingKey == L'd') || (m_VimPendingKey == L'c') || (m_VimPendingKey == L'y');
+
+  if (!m_VimVisual && !haveOp && (p_Key == L'G'))
+  {
+    m_VimCount = 0;
+    selectChatIndex((int)m_ChatVec.size() - 1);
+    return;
+  }
 
   // Horizontal arrow keys retain compose cursor movement.
   if ((p_Key == keyLeft) || (p_Key == keyRight))

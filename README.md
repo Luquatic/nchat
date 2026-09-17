@@ -34,8 +34,8 @@ Fork-specific defaults
 ----------------------
 - `Enter` sends the composed message and `Shift Enter` inserts a line break
 - Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
-- In Normal mode, `j`/`k` select the next/previous chat and `J`/`K` select a
-  newer/older message
+- In Normal mode, `j`/`k` select the next/previous chat, `gg`/`G` select the
+  first/last chat, and `J`/`K` select a newer/older message
 - The status and help bars adapt to the active Vim mode
 - `Alt-u` describes the selected image when `describe_image_command` is set
 
@@ -901,8 +901,8 @@ Supported commands in normal mode:
 
 | Group | Commands |
 | ----- | -------- |
-| Motions | `h l 0 ^ $`, `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `gg G`, `f F t T` |
-| Navigation | `j k` (next/previous chat), `J K` (newer/older message) |
+| Motions | `h l 0 ^ $`, `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T`; `G` remains a compose motion with an operator or in Visual mode |
+| Navigation | `j k` (next/previous chat), `gg G` (first/last chat), `J K` (newer/older message) |
 | Operators | `d c y` + any motion; `dd cc yy` (line); `D C` (to end of line) |
 | Edit | `x X`, `s S` (substitute), `o O` (open line), `p P` (paste) |
 | Modes | `i a A I` (insert), `v` (visual), `Esc` (normal) |
