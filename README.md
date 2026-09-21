@@ -198,6 +198,11 @@ functionality.
 
 Install `chafa` to render image attachments directly in supported terminals.
 Without it, nchat uses the configured or platform-default attachment viewer.
+Install `mpv` to autoplay visible `.f4v` video attachments as muted loops in
+terminals supporting the Kitty graphics protocol. With `ffmpeg` and without
+compatible `mpv` support, nchat shows a static first-frame preview instead.
+Embedded playback does not capture keyboard input. Opening the attachment with
+the `open` key still uses the configured external viewer and its normal controls.
 
 To support pasting images directly from clipboard `libpng-dev` is needed. On
 X11 systems `libxcb1-dev` and `libx11-dev` are needed as well.
@@ -489,9 +494,9 @@ Specifies text to prefix attachment filenames in message view.
 
 ### attachment_image_max_height
 
-Specifies the maximum height in terminal rows for image previews shown directly
-in chat with `chafa`. The preview is also limited to half the history height.
-The default is `30`.
+Specifies the maximum height in terminal rows for media previews shown directly
+in chat. Smaller media keeps the dimensions reported by `chafa`; previews are
+also limited to half the history height. The default is `30`.
 
 ### attachment_open_command
 

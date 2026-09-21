@@ -115,6 +115,7 @@ void UiView::Init()
 
 void UiView::Draw()
 {
+  m_UiHistoryView->SuspendMedia();
   m_UiTopView->Draw();
   m_UiHelpView->Draw();
   m_UiStatusView->Draw();
@@ -123,6 +124,7 @@ void UiView::Draw()
   m_UiHistoryView->Draw();
   m_UiEntryView->Draw();
   curs_set(1);
+  m_UiHistoryView->ResumeMedia();
 }
 
 void UiView::TerminalBell()
@@ -194,6 +196,16 @@ void UiView::SetHelpDirty(bool p_Dirty)
 void UiView::SetEntryDirty(bool p_Dirty)
 {
   m_UiEntryView->SetDirty(p_Dirty);
+}
+
+void UiView::SuspendMedia()
+{
+  m_UiHistoryView->SuspendMedia();
+}
+
+void UiView::ResumeMedia()
+{
+  m_UiHistoryView->ResumeMedia();
 }
 
 int UiView::GetHistoryShowCount()

@@ -7,6 +7,22 @@
 
 #include "uihistoryview.h"
 
+#include <cerrno>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+#include <fcntl.h>
+#include <poll.h>
+#include <spawn.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "appconfig.h"
 #include "apputil.h"
 #include "fileutil.h"
@@ -18,6 +34,148 @@
 #include "uicolorconfig.h"
 #include "uiconfig.h"
 #include "uimodel.h"
+
+extern char** environ;
+
+namespace
+{
+  bool IsProcessRunning(int p_ProcessId)
+  {
+    if (p_ProcessId <= 0) return false;
+
+    siginfo_t processInfo = { };
+    return (waitid(P_PID, p_ProcessId, &processInfo, WEXITED | WNOHANG | WNOWAIT) == 0) &&
+      (processInfo.si_pid == 0);
+  }
+
+  void StopVideoProcess(int p_ProcessId, const std::string& p_SocketPath)
+  {
+    if (p_ProcessId > 0)
+    {
+      // mpv's terminal backends delete every terminal image during normal shutdown.
+      ::kill(p_ProcessId, SIGKILL);
+      while ((waitpid(p_ProcessId, nullptr, 0) < 0) && (errno == EINTR))
+      {
+      }
+    }
+    if (!p_SocketPath.empty())
+    {
+      unlink(p_SocketPath.c_str());
+    }
+  }
+
+  bool SuspendVideoProcess(int p_ProcessId)
+  {
+    if ((p_ProcessId <= 0) || (::kill(p_ProcessId, SIGSTOP) != 0)) return false;
+
+    siginfo_t processInfo = { };
+    int result = 0;
+    do
+    {
+      result = waitid(P_PID, p_ProcessId, &processInfo, WSTOPPED | WEXITED | WNOWAIT);
+    }
+    while ((result < 0) && (errno == EINTR));
+    return (result == 0) && (processInfo.si_code == CLD_STOPPED);
+  }
+
+  bool WaitForVideoReady(int p_ProcessId, const std::string& p_SocketPath)
+  {
+    static const std::string request =
+      "{\"command\":[\"get_property\",\"vo-configured\"],\"request_id\":1}\n";
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+      if (!IsProcessRunning(p_ProcessId)) return false;
+
+      const int socketFd = socket(AF_UNIX, SOCK_STREAM, 0);
+      if (socketFd >= 0)
+      {
+        struct sockaddr_un address = { };
+        address.sun_family = AF_UNIX;
+        if (p_SocketPath.size() < sizeof(address.sun_path))
+        {
+          std::memcpy(address.sun_path, p_SocketPath.c_str(), p_SocketPath.size() + 1);
+          if (connect(socketFd, reinterpret_cast<struct sockaddr*>(&address), sizeof(address)) == 0)
+          {
+#if defined(SO_NOSIGPIPE)
+            const int noSigPipe = 1;
+            setsockopt(socketFd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
+#endif
+#if defined(MSG_NOSIGNAL)
+            const ssize_t written = send(socketFd, request.data(), request.size(), MSG_NOSIGNAL);
+#else
+            const ssize_t written = send(socketFd, request.data(), request.size(), 0);
+#endif
+            std::string response;
+            while ((written == static_cast<ssize_t>(request.size())) &&
+                   (std::chrono::steady_clock::now() < deadline))
+            {
+              struct pollfd pollFd = { socketFd, POLLIN, 0 };
+              if (poll(&pollFd, 1, 20) <= 0) continue;
+
+              char buffer[1024] = { };
+              const ssize_t count = read(socketFd, buffer, sizeof(buffer));
+              if (count <= 0) break;
+              response.append(buffer, count);
+              if (response.find("\"request_id\":1") != std::string::npos)
+              {
+                if (response.find("\"data\":true") != std::string::npos)
+                {
+                  close(socketFd);
+                  return true;
+                }
+                if (response.find('\n') != std::string::npos) break;
+              }
+            }
+            close(socketFd);
+          }
+          else
+          {
+            close(socketFd);
+          }
+        }
+        else
+        {
+          close(socketFd);
+          return false;
+        }
+      }
+      usleep(10000);
+    }
+    return false;
+  }
+
+  int StartVideoProcess(const std::string& p_Path, const std::string& p_SocketPath,
+                        int p_X, int p_Y, int p_Width, int p_Height)
+  {
+    const std::vector<std::string> arguments =
+    {
+      "mpv", "--no-config", "--really-quiet", "--no-audio", "--loop-file=inf", "--vo=kitty",
+      "--input-terminal=no", "--input-default-bindings=no", "--input-vo-keyboard=no", "--osc=no",
+      "--osd-level=0", "--vo-kitty-alt-screen=no", "--vo-kitty-config-clear=no",
+      "--input-ipc-server=" + p_SocketPath, "--vo-kitty-left=" + std::to_string(p_X + 1),
+      "--vo-kitty-top=" + std::to_string(p_Y + 1), "--vo-kitty-width=" + std::to_string(p_Width),
+      "--vo-kitty-height=" + std::to_string(p_Height), "--", p_Path
+    };
+    std::vector<char*> argv;
+    for (const auto& argument : arguments)
+    {
+      argv.push_back(const_cast<char*>(argument.c_str()));
+    }
+    argv.push_back(nullptr);
+
+    posix_spawn_file_actions_t fileActions;
+    if (posix_spawn_file_actions_init(&fileActions) != 0) return 0;
+    posix_spawn_file_actions_addopen(&fileActions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/tty", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+
+    pid_t processId = 0;
+    const int result = posix_spawnp(&processId, argv[0], &fileActions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fileActions);
+    return (result == 0) ? processId : 0;
+  }
+}
 
 UiHistoryView::UiHistoryView(const UiViewParams& p_Params)
   : UiViewBase(p_Params)
@@ -42,6 +200,10 @@ UiHistoryView::UiHistoryView(const UiViewParams& p_Params)
 
 UiHistoryView::~UiHistoryView()
 {
+  for (const auto& videoProcess : m_VideoProcesses)
+  {
+    StopVideoProcess(videoProcess.second.processId, videoProcess.second.socketPath);
+  }
   if (m_PaddedWin != nullptr)
   {
     delwin(m_PaddedWin);
@@ -88,11 +250,19 @@ void UiHistoryView::Draw()
 
   m_HistoryShowCount = 0;
 
+  struct winsize terminalSize = { };
+  ioctl(STDOUT_FILENO, TIOCGWINSZ, &terminalSize);
+  const int cellWidth = ((COLS > 0) && (terminalSize.ws_xpixel > 0))
+    ? terminalSize.ws_xpixel / COLS : 10;
+  const int cellHeight = ((LINES > 0) && (terminalSize.ws_ypixel > 0))
+    ? terminalSize.ws_ypixel / LINES : 20;
+
   struct ImagePlacement
   {
     std::string cacheKey;
     int y;
     int x;
+    bool isOutgoing;
   };
   std::vector<ImagePlacement> imagePlacements;
 
@@ -191,13 +361,15 @@ void UiHistoryView::Draw()
       };
       const std::string fileExtension = StrUtil::ToLower(FileUtil::GetFileExt(fileInfo.filePath));
       const bool isImage = (fileInfo.fileType.rfind("image/", 0) == 0) || imageExtensions.count(fileExtension);
+      const bool isVideoPreview = (fileInfo.fileType == "video/x-f4v") || (fileExtension == ".f4v");
 
       // special case handling selection-triggered download, and handling cache's old setting
       static const bool isAttachmentPrefetchAll =
         (AppConfig::GetNum("attachment_prefetch") == AttachmentPrefetchAll);
       static const bool isAttachmentPrefetchSelected =
         (AppConfig::GetNum("attachment_prefetch") == AttachmentPrefetchSelected);
-      if (isImage || isAttachmentPrefetchAll || (isSelectedMessage && isAttachmentPrefetchSelected))
+      if (isImage || isVideoPreview || isAttachmentPrefetchAll ||
+          (isSelectedMessage && isAttachmentPrefetchSelected))
       {
         if (!UiModel::IsAttachmentDownloaded(fileInfo) && UiModel::IsAttachmentDownloadable(fileInfo))
         {
@@ -240,30 +412,102 @@ void UiHistoryView::Draw()
       wlines.insert(wlines.begin(), fileStr);
 
       static const bool hasChafa = SysUtil::RunCommand("command -v chafa");
-      if (hasChafa && UiModel::IsAttachmentDownloaded(fileInfo) &&
-          (FileUtil::GetMimeType(fileInfo.filePath).rfind("image/", 0) == 0))
+      if (hasChafa && UiModel::IsAttachmentDownloaded(fileInfo))
       {
-        const int imageHeight = std::min(std::max(1, UiConfig::GetNum("attachment_image_max_height")),
-                                         std::max(1, m_PaddedH / 2));
-        const std::string cacheKey = fileInfo.filePath + "|" + std::to_string(maxContentWidth) + "x" +
-          std::to_string(imageHeight);
-        auto imageIt = m_ImageData.find(cacheKey);
-        if (imageIt == m_ImageData.end())
+        static const bool hasMpv = SysUtil::RunCommand("command -v mpv");
+        const int maxImageHeight = std::min(std::max(1, UiConfig::GetNum("attachment_image_max_height")),
+                                            std::max(1, m_PaddedH / 2));
+        if (isVideoPreview && hasMpv && (getenv("KITTY_WINDOW_ID") != nullptr))
         {
-          std::string output;
-          const std::string cmd = "chafa --probe off --relative on --exact-size off --animate off --scale max --size " +
-            std::to_string(maxContentWidth) + "x" + std::to_string(imageHeight) + " '" +
-            StrUtil::EscapeSingleQuote(fileInfo.filePath) + "'";
-          if (SysUtil::RunCommand(cmd, &output))
+          const std::string cacheKey = "video|" + fileInfo.filePath + "|" +
+            std::to_string(maxContentWidth) + "x" + std::to_string(maxImageHeight);
+          auto videoIt = m_VideoData.find(cacheKey);
+          if (videoIt == m_VideoData.end())
           {
-            imageIt = m_ImageData.emplace(cacheKey, std::move(output)).first;
-          }
-        }
+            int pixelWidth = maxContentWidth * std::max(cellWidth, 1);
+            int pixelHeight = maxImageHeight * std::max(cellHeight, 1);
+            static const bool hasFfprobe = SysUtil::RunCommand("command -v ffprobe");
+            std::string dimensions;
+            const std::string cmd = "ffprobe -v error -select_streams v:0 "
+              "-show_entries stream=width,height -of csv=s=x:p=0 '" +
+              StrUtil::EscapeSingleQuote(fileInfo.filePath) + "'";
+            if (hasFfprobe && SysUtil::RunCommand(cmd, &dimensions))
+            {
+              const size_t separator = dimensions.find('x');
+              const int sourceWidth = std::atoi(dimensions.c_str());
+              const int sourceHeight = (separator == std::string::npos) ? 0 :
+                std::atoi(dimensions.c_str() + separator + 1);
+              if ((sourceWidth > 0) && (sourceHeight > 0))
+              {
+                if ((int64_t)sourceWidth * pixelHeight <= (int64_t)pixelWidth * sourceHeight)
+                {
+                  pixelWidth = std::max(1, sourceWidth * pixelHeight / sourceHeight);
+                }
+                else
+                {
+                  pixelHeight = std::max(1, sourceHeight * pixelWidth / sourceWidth);
+                }
+              }
+            }
 
-        if (imageIt != m_ImageData.end())
-        {
-          wlines.insert(std::next(wlines.begin()), imageHeight - 1, L"");
+            const int videoCols = std::max(1, (pixelWidth + std::max(cellWidth, 1) - 1) /
+              std::max(cellWidth, 1));
+            const int videoRows = std::max(1, (pixelHeight + std::max(cellHeight, 1) - 1) /
+              std::max(cellHeight, 1));
+            videoIt = m_VideoData.emplace(cacheKey, VideoData
+              { fileInfo.filePath, videoCols, videoRows, pixelWidth, pixelHeight }).first;
+          }
+          wlines.insert(std::next(wlines.begin()), videoIt->second.rows - 1, L"");
           wlines.insert(std::next(wlines.begin()), L"\x01" + StrUtil::ToWString(cacheKey));
+        }
+        else
+        {
+          std::string previewPath = fileInfo.filePath;
+          if (isVideoPreview)
+          {
+            static const bool hasFfmpeg = SysUtil::RunCommand("command -v ffmpeg");
+            previewPath = FileUtil::GetTempDir() + "/preview-" +
+              std::to_string(std::hash<std::string>{ }(fileInfo.filePath)) + ".png";
+            if (hasFfmpeg && !FileUtil::Exists(previewPath))
+            {
+              const std::string cmd = "ffmpeg -loglevel error -y -i '" +
+                StrUtil::EscapeSingleQuote(fileInfo.filePath) + "' -frames:v 1 '" +
+                StrUtil::EscapeSingleQuote(previewPath) + "'";
+              SysUtil::RunCommand(cmd);
+            }
+          }
+
+          if (FileUtil::GetMimeType(previewPath).rfind("image/", 0) == 0)
+          {
+            const std::string cacheKey = previewPath + "|" + std::to_string(maxContentWidth) + "x" +
+              std::to_string(maxImageHeight);
+            auto imageIt = m_ImageData.find(cacheKey);
+            if (imageIt == m_ImageData.end())
+            {
+              std::string output;
+              const std::string cmd =
+                "chafa --probe off --relative on --exact-size off --animate off --scale max --size " +
+                std::to_string(maxContentWidth) + "x" + std::to_string(maxImageHeight) + " '" +
+                StrUtil::EscapeSingleQuote(previewPath) + "'";
+              if (SysUtil::RunCommand(cmd, &output))
+              {
+                const size_t colsPos = output.find(",c=");
+                const size_t rowsPos = output.find(",r=");
+                const int imageCols = std::max(1, (colsPos == std::string::npos) ? maxContentWidth :
+                  std::atoi(output.c_str() + colsPos + 3));
+                const int imageRows = std::max(1, (rowsPos == std::string::npos) ? maxImageHeight :
+                  std::atoi(output.c_str() + rowsPos + 3));
+                imageIt = m_ImageData.emplace(cacheKey, ImageData
+                  { std::move(output), imageCols, imageRows }).first;
+              }
+            }
+
+            if (imageIt != m_ImageData.end())
+            {
+              wlines.insert(std::next(wlines.begin()), imageIt->second.rows - 1, L"");
+              wlines.insert(std::next(wlines.begin()), L"\x01" + StrUtil::ToWString(cacheKey));
+            }
+          }
         }
       }
     }
@@ -417,7 +661,15 @@ void UiHistoryView::Draw()
     int messageWidth = 0;
     for (const auto& wline : wlines)
     {
-      if (wline.rfind(L"\x01", 0) == 0) continue;
+      if (wline.rfind(L"\x01", 0) == 0)
+      {
+        const std::string cacheKey = StrUtil::ToString(wline.substr(1));
+        auto imageIt = m_ImageData.find(cacheKey);
+        auto videoIt = m_VideoData.find(cacheKey);
+        if (imageIt != m_ImageData.end()) messageWidth = std::max(messageWidth, imageIt->second.cols);
+        if (videoIt != m_VideoData.end()) messageWidth = std::max(messageWidth, videoIt->second.cols);
+        continue;
+      }
       messageWidth = std::max(messageWidth, std::min(StrUtil::WStringWidth(wline), maxContentWidth));
     }
     const int messageX = msg.isOutgoing ? (m_PaddedW - messageWidth) : 0;
@@ -453,7 +705,8 @@ void UiHistoryView::Draw()
       if (isImage)
       {
         const int paddedX = m_X + ((m_X == 0) ? 0 : 1);
-        imagePlacements.push_back({ StrUtil::ToString(wline->substr(1)), m_Y + 1 + y, paddedX + messageX });
+        imagePlacements.push_back(
+          { StrUtil::ToString(wline->substr(1)), m_Y + 1 + y, paddedX + messageX, msg.isOutgoing });
       }
       else
       {
@@ -506,16 +759,126 @@ void UiHistoryView::Draw()
   }
   const bool dialogActive = m_Model->GetListDialogActiveLocked() ||
     m_Model->GetFileListDialogActiveLocked() || m_Model->GetMessageDialogActiveLocked();
+
+  std::unordered_map<std::string, VideoProcess> desiredVideoProcesses;
   if (!dialogActive)
   {
     for (const auto& placement : imagePlacements)
     {
-      const std::string& data = m_ImageData.at(placement.cacheKey);
-      printf("\033[%d;%dH", placement.y + 1, placement.x + 1);
-      fwrite(data.data(), 1, data.size(), stdout);
+      auto videoIt = m_VideoData.find(placement.cacheKey);
+      const int paddedRight = m_X + m_W - ((m_X == 0) ? 0 : 1);
+      if (videoIt != m_VideoData.end())
+      {
+        const VideoData& video = videoIt->second;
+        const int mediaX = placement.isOutgoing ? paddedRight - video.cols : placement.x;
+        const std::string processKey = placement.cacheKey + "|" + std::to_string(mediaX) + "x" +
+          std::to_string(placement.y);
+        desiredVideoProcesses[processKey] = VideoProcess
+          { 0, placement.cacheKey, mediaX, placement.y, video.pixelWidth, video.pixelHeight, "", false };
+      }
+    }
+  }
+
+  for (const auto& videoProcess : m_VideoProcesses)
+  {
+    auto desiredIt = desiredVideoProcesses.find(videoProcess.first);
+    const VideoProcess& current = videoProcess.second;
+    if ((desiredIt != desiredVideoProcesses.end()) && IsProcessRunning(current.processId) &&
+        (desiredIt->second.x == current.x) && (desiredIt->second.y == current.y) &&
+        (desiredIt->second.pixelWidth == current.pixelWidth) &&
+        (desiredIt->second.pixelHeight == current.pixelHeight))
+    {
+      desiredIt->second.processId = current.processId;
+      desiredIt->second.socketPath = current.socketPath;
+      desiredIt->second.suspended = current.suspended;
+    }
+    else
+    {
+      StopVideoProcess(current.processId, current.socketPath);
+    }
+  }
+  m_VideoProcesses = std::move(desiredVideoProcesses);
+
+  if (!dialogActive)
+  {
+    for (auto& videoProcess : m_VideoProcesses)
+    {
+      VideoProcess& process = videoProcess.second;
+      if (process.processId != 0) continue;
+
+      const VideoData& video = m_VideoData.at(process.cacheKey);
+      process.socketPath = FileUtil::GetTempDir() + "/nchat-mpv-" + std::to_string(getpid()) + "-" +
+        std::to_string(std::hash<std::string>{ }(videoProcess.first)) + ".sock";
+      unlink(process.socketPath.c_str());
+
+      process.processId = StartVideoProcess(video.path, process.socketPath, process.x, process.y,
+                                            process.pixelWidth, process.pixelHeight);
+      if (process.processId > 0)
+      {
+        const bool isReady = WaitForVideoReady(process.processId, process.socketPath);
+        printf("\033[?1003l");
+        if (isReady && SuspendVideoProcess(process.processId))
+        {
+          process.suspended = true;
+        }
+        else
+        {
+          StopVideoProcess(process.processId, process.socketPath);
+          process.processId = 0;
+          process.socketPath.clear();
+        }
+      }
+    }
+
+    for (const auto& placement : imagePlacements)
+    {
+      auto imageIt = m_ImageData.find(placement.cacheKey);
+      if (imageIt == m_ImageData.end()) continue;
+
+      const int paddedRight = m_X + m_W - ((m_X == 0) ? 0 : 1);
+      const ImageData& image = imageIt->second;
+      const int mediaX = placement.isOutgoing ? paddedRight - image.cols : placement.x;
+      printf("\033[%d;%dH", placement.y + 1, mediaX + 1);
+      fwrite(image.output.data(), 1, image.output.size(), stdout);
     }
   }
   fflush(stdout);
+
+  for (auto videoProcess = m_VideoProcesses.begin(); videoProcess != m_VideoProcesses.end();)
+  {
+    videoProcess = (videoProcess->second.processId > 0) ? std::next(videoProcess) :
+      m_VideoProcesses.erase(videoProcess);
+  }
+}
+
+void UiHistoryView::SuspendMedia()
+{
+  for (auto videoProcess = m_VideoProcesses.begin(); videoProcess != m_VideoProcesses.end();)
+  {
+    VideoProcess& process = videoProcess->second;
+    if (process.suspended || SuspendVideoProcess(process.processId))
+    {
+      process.suspended = true;
+      ++videoProcess;
+    }
+    else
+    {
+      unlink(process.socketPath.c_str());
+      videoProcess = m_VideoProcesses.erase(videoProcess);
+    }
+  }
+}
+
+void UiHistoryView::ResumeMedia()
+{
+  for (auto& videoProcess : m_VideoProcesses)
+  {
+    VideoProcess& process = videoProcess.second;
+    if (process.suspended && (::kill(process.processId, SIGCONT) == 0))
+    {
+      process.suspended = false;
+    }
+  }
 }
 
 int UiHistoryView::GetHistoryShowCount()

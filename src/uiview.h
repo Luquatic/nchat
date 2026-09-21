@@ -39,6 +39,8 @@ public:
   void SetHistoryDirty(bool p_Dirty);
   void SetHelpDirty(bool p_Dirty);
   void SetEntryDirty(bool p_Dirty);
+  void SuspendMedia();
+  void ResumeMedia();
   int GetHistoryShowCount();
   int GetHistoryLines();
   int GetEntryWidth();

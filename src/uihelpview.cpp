@@ -131,14 +131,14 @@ void UiHelpView::Draw()
   {
     std::vector<std::wstring> helpItems;
     AppendHelpItem("send_msg", "Send", helpItems);
-    helpItems.push_back(L"j/k Chats");
-    helpItems.push_back(L"gg/G First/Last");
-    helpItems.push_back(L"J/K Messages");
-    helpItems.push_back(L"h/l Cursor");
-    helpItems.push_back(L"w/b Words");
-    helpItems.push_back(L"0/$ Line");
-    helpItems.push_back(L"i/a Insert");
-    helpItems.push_back(L"v Visual");
+    // helpItems.push_back(L"j/k Chats");
+    // helpItems.push_back(L"gg/G First/Last");
+    // helpItems.push_back(L"J/K Messages");
+    // helpItems.push_back(L"h/l Cursor");
+    // helpItems.push_back(L"w/b Words");
+    // helpItems.push_back(L"0/$ Line");
+    // helpItems.push_back(L"i/a Insert");
+    // helpItems.push_back(L"v Visual");
     AppendHelpItem("react", "React", helpItems);
     AppendHelpItem("transfer", "SendMedia", helpItems);
     return helpItems;
