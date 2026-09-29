@@ -243,7 +243,10 @@ void UiHistoryView::Draw()
     m_Model->GetMessageVecLocked(currentChat.first, currentChat.second);
   std::unordered_map<std::string, ChatMessage>& messages =
     m_Model->GetMessagesLocked(currentChat.first, currentChat.second);
-  int messageOffset = std::max(m_Model->GetMessageOffsetLocked(currentChat.first, currentChat.second), 0);
+  const int messageOffset = std::max(m_Model->GetMessageOffsetLocked(currentChat.first, currentChat.second), 0);
+  const int messageSelectionOffset =
+    std::max(m_Model->GetMessageSelectionOffsetLocked(currentChat.first, currentChat.second), 0);
+  const int firstMessageOffset = std::min(messageOffset, (int)messageVec.size());
 
   werase(m_PaddedWin);
   wbkgd(m_PaddedWin, attributeTextNormal | colorPairTextRecv | ' ');
@@ -268,9 +271,12 @@ void UiHistoryView::Draw()
 
   bool firstMessage = true;
   int y = m_PaddedH - 1;
-  for (auto it = std::next(messageVec.begin(), messageOffset); it != messageVec.end(); ++it)
+  int currentMessageOffset = firstMessageOffset;
+  for (auto it = std::next(messageVec.begin(), firstMessageOffset); it != messageVec.end();
+       ++it, ++currentMessageOffset)
   {
-    bool isSelectedMessage = firstMessage && m_Model->GetSelectMessageActiveLocked();
+    bool isSelectedMessage = m_Model->GetSelectMessageActiveLocked() &&
+      (currentMessageOffset == messageSelectionOffset);
 
     auto msgIt = messages.find(*it);
     if (msgIt == messages.end())
