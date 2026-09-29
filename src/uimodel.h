@@ -111,7 +111,7 @@ private:
 
     std::string GetLastMessageId(const std::string& p_ProfileId, const std::string& p_ChatId);
     void UpdateChatInfoLastMessageTime(const std::string& p_ProfileId, const std::string& p_ChatId);
-    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId);
+    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_Notify);
     std::string GetContactName(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactNameIncludingSelf(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactListName(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_AllowId,

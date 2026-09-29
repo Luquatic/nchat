@@ -2176,7 +2176,7 @@ void UiModel::Impl::MarkRead(const std::string& p_ProfileId, const std::string& 
   markMessageReadRequest->senderId = senderId;
   SendProtocolRequest(p_ProfileId, markMessageReadRequest);
 
-  UpdateChatInfoIsUnread(p_ProfileId, p_ChatId);
+  UpdateChatInfoIsUnread(p_ProfileId, p_ChatId, false);
 
   UpdateList();
 }
@@ -3021,7 +3021,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             }
 
             UpdateChatInfoLastMessageTime(profileId, chatInfo.id);
-            UpdateChatInfoIsUnread(profileId, chatInfo.id);
+            UpdateChatInfoIsUnread(profileId, chatInfo.id, false);
           }
 
           SortChats();
@@ -3037,6 +3037,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           p_ServiceMessage);
         if (newMessagesNotify->success)
         {
+          bool hasMessage = false;
           bool hasNewMessage = false;
           const std::string& chatId = newMessagesNotify->chatId;
           if (IsChatForceHidden(chatId)) return;
@@ -3062,9 +3063,10 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
           for (auto& chatMessage : chatMessages)
           {
-            hasNewMessage = true;
+            hasMessage = true;
             if (messages.insert({ chatMessage.id, chatMessage }).second)
             {
+              hasNewMessage = true;
               messageVec.push_back(chatMessage.id);
             }
             else
@@ -3084,7 +3086,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             }
           }
 
-          if (hasNewMessage)
+          if (hasMessage)
           {
             std::string currentMessageId;
             int& messageOffset = m_MessageOffset[profileId][chatId];
@@ -3145,7 +3147,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           }
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
-          UpdateChatInfoIsUnread(profileId, chatId);
+          UpdateChatInfoIsUnread(profileId, chatId, hasNewMessage);
           SortChats();
           UpdateList();
           HomeFetchNext(profileId, chatId, (int)chatMessages.size());
@@ -3203,7 +3205,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           }
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
-          UpdateChatInfoIsUnread(profileId, chatId);
+          UpdateChatInfoIsUnread(profileId, chatId, false);
           SortChats();
           UpdateList();
           UpdateHistory();
@@ -3241,7 +3243,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           mit->second.isRead = isRead;
         }
 
-        UpdateChatInfoIsUnread(profileId, chatId);
+        UpdateChatInfoIsUnread(profileId, chatId, false);
         UpdateHistory();
         UpdateList();
       }
@@ -3790,7 +3792,7 @@ void UiModel::Impl::UpdateChatInfoLastMessageTime(const std::string& p_ProfileId
   }
 }
 
-void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId)
+void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_Notify)
 {
   const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
   const std::string lastMessageId = GetLastMessageId(p_ProfileId, p_ChatId);
@@ -3814,7 +3816,7 @@ void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const
     if (mutedNotifyUnread || !profileChatInfos[p_ChatId].isMuted)
     {
       static const bool notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
-      if (isUnread && (!profileChatInfos[p_ChatId].isUnread || notifyEveryUnread))
+      if (p_Notify && isUnread && (!profileChatInfos[p_ChatId].isUnread || notifyEveryUnread))
       {
         const bool receivedAfterConnect = (m_ConnectTime.count(p_ProfileId) > 0) &&
           (chatMessage.timeSent > m_ConnectTime[p_ProfileId]);

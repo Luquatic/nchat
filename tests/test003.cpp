@@ -36,6 +36,13 @@ static void TestSkinToneMetadata()
   unittest::ExpectEqual(std::string, EmojiUtil::GetSkinToneText(EmojiSkinToneDark), ":dark_skin_tone:");
 }
 
+static void TestDefaultView()
+{
+  const std::set<std::string>& view = EmojiUtil::GetView();
+  unittest::ExpectTrue(view.count(":heart_suit:") != 0);
+  unittest::ExpectTrue(view.count(":red_heart:") != 0);
+}
+
 int main()
 {
   int rv = 0;
@@ -44,6 +51,7 @@ int main()
     TestSkinToneSupport();
     TestApplySkinTone();
     TestSkinToneMetadata();
+    TestDefaultView();
   }
   catch (const std::exception& ex)
   {
