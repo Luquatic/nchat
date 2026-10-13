@@ -34,6 +34,8 @@ public:
   bool GetHelpEnabled();
   void SetListEnabled(bool p_Enabled);
   bool GetListEnabled();
+  bool EnsureListVisible();
+  bool IsListVisible();
   void SetListDirty(bool p_Dirty);
   void SetStatusDirty(bool p_Dirty);
   void SetHistoryDirty(bool p_Dirty);

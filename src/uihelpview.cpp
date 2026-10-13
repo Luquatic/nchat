@@ -30,7 +30,11 @@ void UiHelpView::Draw()
   std::wstring vimBadge;
   if (m_Model->GetVimModeLocked())
   {
-    if (m_Model->GetVimVisualLocked())
+    if (m_Model->GetChatNavigationFocusedLocked())
+    {
+      vimBadge = m_Model->GetChatNavigationFilteringLocked() ? L" FILTER " : L" LIST ";
+    }
+    else if (m_Model->GetVimVisualLocked())
     {
       vimBadge = L" VISUAL ";
     }
@@ -171,6 +175,14 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
+  static std::vector<std::wstring> chatNavigationHelpItems = {
+    L"j/k Navigate", L"/ Filter", L"Enter/l Open", L"Esc/q Back"
+  };
+
+  static std::vector<std::wstring> chatFilterHelpItems = {
+    L"Ctrl-n/p Navigate", L"Enter Open", L"Esc Normal", L"Ctrl-x Clear"
+  };
+
   static std::vector<std::wstring> legacySelectHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
@@ -289,6 +301,8 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimInsertDefaultHelpViews;
   static std::vector<std::wstring> vimVisualSelectHelpViews;
   static std::vector<std::wstring> vimVisualDefaultHelpViews;
+  static std::vector<std::wstring> chatNavigationHelpViews;
+  static std::vector<std::wstring> chatFilterHelpViews;
 
   static int prevMaxW = 0;
   const int maxW = m_W - 2 - (int)vimBadge.size();
@@ -308,6 +322,8 @@ void UiHelpView::Draw()
     vimInsertDefaultHelpViews = GetHelpViews(maxW, vimInsertDefaultHelpItems, otherHelpItem);
     vimVisualSelectHelpViews = GetHelpViews(maxW, vimVisualSelectHelpItems, otherHelpItem);
     vimVisualDefaultHelpViews = GetHelpViews(maxW, vimVisualDefaultHelpItems, otherHelpItem);
+    chatNavigationHelpViews = GetHelpViews(maxW, chatNavigationHelpItems, otherHelpItem);
+    chatFilterHelpViews = GetHelpViews(maxW, chatFilterHelpItems, otherHelpItem);
   }
 
   static int colorPair = UiColorConfig::GetColorPair("help_color");
@@ -334,6 +350,12 @@ void UiHelpView::Draw()
   {
     wstr = editMessageHelpViews.at(m_Model->GetHelpOffsetLocked() % editMessageHelpViews.size());
   }
+  else if (m_Model->GetChatNavigationFocusedLocked())
+  {
+    const std::vector<std::wstring>& helpViews = m_Model->GetChatNavigationFilteringLocked() ?
+      chatFilterHelpViews : chatNavigationHelpViews;
+    wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
+  }
   else if (m_Model->GetSelectMessageActiveLocked())
   {
     const std::vector<std::wstring>& helpViews = !m_Model->GetVimModeLocked() ? legacySelectHelpViews :
@@ -358,7 +380,8 @@ void UiHelpView::Draw()
   if (!vimBadge.empty())
   {
     std::string badgeKey = "vim_normal";
-    if (m_Model->GetVimVisualLocked()) badgeKey = "vim_visual";
+    if (m_Model->GetChatNavigationFocusedLocked()) badgeKey = "vim_normal";
+    else if (m_Model->GetVimVisualLocked()) badgeKey = "vim_visual";
     else if (m_Model->GetVimInsertModeLocked()) badgeKey = "vim_insert";
     int badgePair = UiColorConfig::GetColorPair(badgeKey + "_color");
     int badgeAttr = UiColorConfig::GetAttribute(badgeKey + "_attr");

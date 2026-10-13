@@ -22,6 +22,13 @@ UiListView::UiListView(const UiViewParams& p_Params)
     m_PaddedH = m_H - 2;
     m_PaddedW = m_W - 2;
     m_PaddedWin = newwin(m_PaddedH, m_PaddedW, paddedY, paddedX);
+    if (m_PaddedWin == nullptr)
+    {
+      delwin(m_Win);
+      m_Win = nullptr;
+      m_Enabled = false;
+      return;
+    }
 
     static int colorPair = UiColorConfig::GetColorPair("list_color");
     static int attribute = UiColorConfig::GetAttribute("list_attr");
@@ -53,24 +60,71 @@ void UiListView::Draw()
   static int attributeSelected = UiColorConfig::GetAttribute("list_attr_selected");
   static int colorPairUnread = UiColorConfig::GetColorPair("list_color_unread");
 
-  int index = std::max(0, m_Model->GetCurrentChatIndexLocked());
-  const std::vector<std::pair<std::string, std::string>>& p_ChatVec = m_Model->GetChatVecLocked();
+  const bool navigationFocused = m_Model->GetChatNavigationFocusedLocked();
+  const bool filtering = m_Model->GetChatNavigationFilteringLocked();
+  const std::pair<std::string, std::string>& currentChat = m_Model->GetCurrentChatLocked();
+  const UiChatListItem candidate = navigationFocused ?
+    m_Model->GetChatNavigationCandidateLocked() : UiChatListItem();
+  std::vector<UiChatListItem> chatItems;
+  if (navigationFocused)
+  {
+    chatItems = m_Model->GetChatNavigationVisibleItemsLocked();
+  }
+  else
+  {
+    const std::vector<std::pair<std::string, std::string>>& chatVec = m_Model->GetChatVecLocked();
+    for (const auto& chatPair : chatVec)
+    {
+      const std::string name = m_Model->GetContactListNameLocked(chatPair.first, chatPair.second,
+                                                                 true /*p_AllowId*/, true /*p_AllowAlias*/);
+      chatItems.push_back(UiChatListItem{ chatPair.first, chatPair.second, name, name });
+    }
+  }
 
   const bool emojiEnabled = m_Model->GetEmojiEnabledLocked();
   std::vector<std::string> names;
   std::vector<bool> unreads;
-  for (auto& chatPair : p_ChatVec)
+  int selectedIndex = -1;
+  for (size_t i = 0; i < chatItems.size(); ++i)
   {
-    std::string name = m_Model->GetContactListNameLocked(chatPair.first, chatPair.second, true /*p_AllowId*/,
-                                                         true /*p_AllowAlias*/);
-    if (m_Model->GetChatIsPinnedLocked(chatPair.first, chatPair.second))
+    const UiChatListItem& item = chatItems[i];
+    std::string name = item.name;
+    const bool active = (item.profileId == currentChat.first) && (item.chatId == currentChat.second);
+    const bool selected = navigationFocused ?
+      ((item.profileId == candidate.profileId) && (item.chatId == candidate.chatId)) : active;
+    if (selected) selectedIndex = (int)i;
+    if (navigationFocused) name = std::string(active ? "> " : "  ") + name;
+    if (m_Model->GetChatIsPinnedLocked(item.profileId, item.chatId))
     {
       name += " *";
     }
-    bool isUnread = m_Model->GetChatIsUnreadLocked(chatPair.first, chatPair.second);
+    bool isUnread = m_Model->GetChatIsUnreadLocked(item.profileId, item.chatId);
     names.push_back(name);
     unreads.push_back(isUnread);
   }
+
+  werase(m_Win);
+  wbkgd(m_Win, attribute | colorPair | ' ');
+  if (navigationFocused)
+  {
+    const int contextWidth = std::max(m_W - 1, 0);
+    const std::wstring prefix = filtering ? L" FILTER /" : L" LIST ";
+    std::wstring context;
+    if (filtering && (contextWidth < (StrUtil::WStringWidth(prefix) + 1)))
+    {
+      context = (contextWidth == 1) ? L"_" : L"/_";
+    }
+    else
+    {
+      std::wstring query = m_Model->GetChatNavigationQueryLocked();
+      const int queryWidth = std::max(contextWidth - StrUtil::WStringWidth(prefix) - (filtering ? 1 : 0), 0);
+      while (!query.empty() && (StrUtil::WStringWidth(query) > queryWidth)) query.erase(0, 1);
+      context = prefix + query + (filtering ? L"_" : L"");
+    }
+    context = StrUtil::TrimPadWString(context, contextWidth);
+    mvwaddnwstr(m_Win, 0, 0, context.c_str(), context.size());
+  }
+  wrefresh(m_Win);
 
   werase(m_PaddedWin);
   wbkgd(m_PaddedWin, attribute | colorPair | ' ');
@@ -80,6 +134,7 @@ void UiListView::Draw()
   {
     int height = m_PaddedH;
     int count = names.size();
+    int index = std::max(0, selectedIndex);
     int offset = std::min(std::max(0, index - ((height - 1) / 2)), std::max(0, count - height));
     int last = std::min((height + offset), count);
     for (int i = offset; i < last; ++i)
@@ -122,6 +177,12 @@ void UiListView::Draw()
         wattron(m_PaddedWin, attribute);
       }
     }
+  }
+  else if (navigationFocused)
+  {
+    const std::wstring emptyText = m_Model->GetChatNavigationQueryLocked().empty() ?
+      L"No chats" : L"No matches";
+    mvwaddnwstr(m_PaddedWin, 0, 0, emptyText.c_str(), std::min((int)emptyText.size(), m_PaddedW));
   }
 
   wattroff(m_PaddedWin, attribute | colorPair);

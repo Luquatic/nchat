@@ -17,6 +17,7 @@
 #include "apputil.h"
 #include "owned_mutex.h"
 #include "protocol.h"
+#include "uichatnavigation.h"
 #include "uivimedit.h"
 
 class UiView;
@@ -47,10 +48,12 @@ private:
     void EntryKeyHandler(wint_t p_Key);
     void VimKeyHandler(wint_t p_Key);
     void VimNormalKey(wint_t p_Key);
+    void ResetVimPendingCommand();
     void SetVimInsertMode(bool p_Insert);
     bool GetVimInsertMode() const { return m_VimInsertMode; }
     bool GetVimMode() const { return m_VimMode; }
     bool GetVimVisual() const { return m_VimVisual; }
+    bool CanFocusChatNavigation() const;
     int GetVimVisualAnchor() const { return m_VimVisualAnchor; }
     // Motion engine: returns target index for a motion; sets p_Inclusive/p_Linewise.
     // p_Valid=false means motion failed (e.g. find char not found) — abort operator.
@@ -62,6 +65,15 @@ private:
     void VimHistoryDown();
     void VimHistoryUp();
     void VimRepeatLast(int p_Count);
+    std::vector<UiChatListItem> GetChatListItems();
+    void FocusChatNavigation();
+    void ChatNavigationKeyHandler(wint_t p_Key);
+    void CancelChatNavigation();
+    bool GetChatNavigationFocused() const { return m_ChatNavigation.IsFocused(); }
+    bool GetChatNavigationFiltering() const { return m_ChatNavigation.IsFiltering(); }
+    std::wstring GetChatNavigationQuery() const { return m_ChatNavigation.GetQuery(); }
+    std::vector<UiChatListItem> GetChatNavigationVisibleItems();
+    UiChatListItem GetChatNavigationCandidate() const { return m_ChatNavigation.GetCandidate(); }
     void BeginVimEdit();
     void CommitVimEdit();
     void CommitAllVimEdits();
@@ -235,7 +247,7 @@ private:
     void RequestUserStatus(const std::pair<std::string, std::string>& p_Chat);
     void ProtocolSetCurrentChat();
     int GetHistoryLines();
-    void UpdateList();
+    void UpdateList(bool p_ReconcileChatNavigation = true);
     void UpdateStatus();
     void UpdateHelp();
     void UpdateHistory();
@@ -332,11 +344,13 @@ private:
     std::string m_VimInsertEscapeProfileId;
     std::string m_VimInsertEscapeChatId;
     int m_VimInsertEscapePos = 0;
-    wint_t m_VimPendingKey = 0;   // pending operator: 'd' 'c' 'y' or 'g'
+    wint_t m_VimPendingKey = 0;   // pending operator: 'd' 'c' or 'y'
+    bool m_VimPendingG = false;   // awaiting the second 'g' in a motion
     wint_t m_VimPendingFind = 0;  // pending find: 'f' 'F' 't' 'T' (awaiting target char)
     wint_t m_VimPendingTextObj = 0; // pending text-object prefix: 'i' or 'a' (awaiting object key)
     bool m_VimPendingReplace = false; // awaiting replacement char for 'r'
     int m_VimCount = 0;
+    int m_VimOperatorCount = 1;
     bool m_VimVisual = false;      // visual mode active
     bool m_VimVisualLinewise = false; // V started visual in linewise mode
     int m_VimVisualAnchor = 0;     // selection anchor pos
@@ -344,6 +358,8 @@ private:
     wint_t m_VimLastFindKey = 0;   // for ; and ,
     wint_t m_VimLastFindChar = 0;
     UiVimEditHistory m_VimEditHistory;
+    UiChatNavigation m_ChatNavigation;
+    bool m_ChatNavigationPendingG = false;
     // Last-change record for '.' repeat (normal-mode mutations only — never c/s/i/a/o etc.)
     struct VimLastChange
     {
@@ -419,6 +435,11 @@ public:
   bool GetVimModeLocked();
   bool GetVimVisualLocked();
   int GetVimVisualAnchorLocked();
+  bool GetChatNavigationFocusedLocked();
+  bool GetChatNavigationFilteringLocked();
+  std::wstring GetChatNavigationQueryLocked();
+  std::vector<UiChatListItem> GetChatNavigationVisibleItemsLocked();
+  UiChatListItem GetChatNavigationCandidateLocked();
   int GetHelpOffsetLocked();
   int64_t GetLastMessageTimeLocked(const std::string& p_ProfileId, const std::string& p_ChatId);
   bool GetListDialogActiveLocked();

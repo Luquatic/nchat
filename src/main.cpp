@@ -657,7 +657,7 @@ void ShowHelp()
     "    Ctrl-f      jump to unread chat\n"
     "    Ctrl-g      toggle show help bar\n"
     "    Ctrl-l      toggle show contact list\n"
-    "    /           goto chat (Vim Normal mode)\n"
+    "    /           focus chat list (Vim Normal mode)\n"
     "    Ctrl-p      toggle show top bar\n"
     "    Ctrl-q      quit\n"
     "    Ctrl-s      insert emoji\n"

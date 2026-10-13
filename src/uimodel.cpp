@@ -462,6 +462,10 @@ void UiModel::Impl::TerminalResize()
 {
   SetHelpOffset(0);
   ReinitView();
+  if (m_ChatNavigation.IsFocused() && !m_View->IsListVisible())
+  {
+    CancelChatNavigation();
+  }
 }
 
 void UiModel::Impl::TerminalControlPause()
@@ -503,6 +507,10 @@ void UiModel::Impl::OnKeyDecreaseListWidth()
   AnyUserKeyInput();
   m_View->DecreaseListWidth();
   ReinitView();
+  if (m_ChatNavigation.IsFocused() && !m_View->IsListVisible())
+  {
+    CancelChatNavigation();
+  }
 }
 
 void UiModel::Impl::OnKeyIncreaseListWidth()
@@ -522,6 +530,11 @@ void UiModel::Impl::OnKeyToggleHelp()
 void UiModel::Impl::OnKeyToggleList()
 {
   AnyUserKeyInput();
+  if (m_ChatNavigation.IsFocused())
+  {
+    m_ChatNavigation.Cancel();
+    m_ChatNavigationPendingG = false;
+  }
   m_View->SetListEnabled(!m_View->GetListEnabled());
   ReinitView();
 }
@@ -876,16 +889,23 @@ void UiModel::Impl::SetVimInsertMode(bool p_Insert)
   }
   m_VimInsertMode = p_Insert;
   m_VimInsertEscapeTimeMs = 0;
-  m_VimCount = 0;
-  m_VimPendingKey = 0;
-  m_VimPendingFind = 0;
-  m_VimPendingTextObj = 0;
-  m_VimPendingReplace = false;
+  ResetVimPendingCommand();
   // DECSCUSR: steady bar in insert, steady block in normal
   fputs(p_Insert ? "\033[6 q" : "\033[2 q", stdout);
   fflush(stdout);
   m_View->SetStatusDirty(true);
   UpdateHelp();
+}
+
+void UiModel::Impl::ResetVimPendingCommand()
+{
+  m_VimCount = 0;
+  m_VimOperatorCount = 1;
+  m_VimPendingKey = 0;
+  m_VimPendingG = false;
+  m_VimPendingFind = 0;
+  m_VimPendingTextObj = 0;
+  m_VimPendingReplace = false;
 }
 
 void UiModel::Impl::BeginVimEdit()
@@ -943,6 +963,148 @@ std::wstring UiModel::Impl::GetVimClipboardText()
   }
   SanitizeEntryStr(text);
   return StrUtil::ToWString(text);
+}
+
+std::vector<UiChatListItem> UiModel::Impl::GetChatListItems()
+{
+  std::vector<UiChatListItem> items;
+  items.reserve(m_ChatVec.size());
+  for (const auto& profileChat : m_ChatVec)
+  {
+    const std::string name = GetContactListName(profileChat.first, profileChat.second,
+                                                true /*p_AllowId*/, true /*p_AllowAlias*/);
+    if (name.empty()) continue;
+    items.push_back(UiChatListItem{ profileChat.first, profileChat.second, name, name });
+  }
+  return items;
+}
+
+void UiModel::Impl::FocusChatNavigation()
+{
+  if (m_EditMessageActive) return;
+
+  if (!m_View->EnsureListVisible()) return;
+  ReinitView();
+  if (!m_View->IsListVisible()) return;
+
+  ResetVimPendingCommand();
+  const std::vector<UiChatListItem> items = GetChatListItems();
+  m_ChatNavigation.Focus(items, m_CurrentChat.first, m_CurrentChat.second);
+  m_ChatNavigationPendingG = false;
+  UpdateList(false);
+  UpdateHelp();
+  UpdateEntry();
+}
+
+bool UiModel::Impl::CanFocusChatNavigation() const
+{
+  return m_VimMode && !m_VimInsertMode && !m_VimVisual &&
+    (m_VimPendingKey == 0) && !m_VimPendingG && (m_VimPendingFind == 0) &&
+    (m_VimPendingTextObj == 0) && !m_VimPendingReplace;
+}
+
+void UiModel::Impl::CancelChatNavigation()
+{
+  m_ChatNavigation.Cancel();
+  m_ChatNavigationPendingG = false;
+  UpdateList(false);
+  UpdateHelp();
+  UpdateEntry();
+}
+
+std::vector<UiChatListItem> UiModel::Impl::GetChatNavigationVisibleItems()
+{
+  return m_ChatNavigation.GetVisibleItems();
+}
+
+void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
+{
+  static const wint_t keyEscape = 27;
+  static const wint_t keyOk = UiKeyConfig::GetKey("ok");
+  static const wint_t keyUp = UiKeyConfig::GetKey("up");
+  static const wint_t keyDown = UiKeyConfig::GetKey("down");
+  static const wint_t keyBackspace = UiKeyConfig::GetKey("backspace");
+  static const wint_t keyBackspaceAlt = UiKeyConfig::GetKey("backspace_alt");
+  static const wint_t keyCtrlN = UiKeyConfig::GetKeyCode("KEY_CTRLN");
+  static const wint_t keyCtrlP = UiKeyConfig::GetKeyCode("KEY_CTRLP");
+  static const wint_t keyCtrlX = UiKeyConfig::GetKeyCode("KEY_CTRLX");
+
+  AnyUserKeyInput();
+  const std::vector<UiChatListItem> items = GetChatListItems();
+  const bool filtering = m_ChatNavigation.IsFiltering();
+
+  if (p_Key == keyEscape)
+  {
+    m_ChatNavigation.Escape(items, m_CurrentChat.first, m_CurrentChat.second);
+  }
+  else if (!filtering && (p_Key == L'q'))
+  {
+    m_ChatNavigation.Cancel();
+  }
+  else if ((p_Key == keyOk) || (!filtering && (p_Key == L'l')))
+  {
+    if (m_ChatNavigation.HasCandidate())
+    {
+      const UiChatListItem candidate = m_ChatNavigation.GetCandidate();
+      m_ChatNavigation.Cancel();
+      m_ChatNavigationPendingG = false;
+      GotoChat(std::make_pair(candidate.profileId, candidate.chatId));
+      return;
+    }
+  }
+  else if (!filtering && m_ChatNavigationPendingG)
+  {
+    m_ChatNavigationPendingG = false;
+    if (p_Key == L'g')
+    {
+      m_ChatNavigation.First(items, m_CurrentChat.first, m_CurrentChat.second);
+    }
+  }
+  else if (!filtering && (p_Key == L'g'))
+  {
+    m_ChatNavigationPendingG = true;
+    return;
+  }
+  else if (!filtering && (p_Key == L'G'))
+  {
+    m_ChatNavigation.Last(items, m_CurrentChat.first, m_CurrentChat.second);
+  }
+  else if (!filtering && (p_Key == L'/'))
+  {
+    m_ChatNavigation.BeginFilter();
+  }
+  else if (p_Key == keyCtrlX)
+  {
+    m_ChatNavigation.ClearFilter(items, m_CurrentChat.first, m_CurrentChat.second);
+  }
+  else if ((p_Key == keyUp) || (filtering && (p_Key == keyCtrlP)) ||
+           (!filtering && (p_Key == L'k')))
+  {
+    m_ChatNavigation.Move(items, m_CurrentChat.first, m_CurrentChat.second, -1);
+  }
+  else if ((p_Key == keyDown) || (filtering && (p_Key == keyCtrlN)) ||
+           (!filtering && (p_Key == L'j')))
+  {
+    m_ChatNavigation.Move(items, m_CurrentChat.first, m_CurrentChat.second, 1);
+  }
+  else if (filtering && ((p_Key == keyBackspace) || (p_Key == keyBackspaceAlt)))
+  {
+    m_ChatNavigation.BackspaceFilter(items, m_CurrentChat.first, m_CurrentChat.second);
+  }
+  else if (filtering && StrUtil::IsValidTextKey(p_Key))
+  {
+    m_ChatNavigation.AppendFilter(items, m_CurrentChat.first, m_CurrentChat.second, p_Key);
+  }
+  else
+  {
+    m_ChatNavigationPendingG = false;
+    return;
+  }
+
+  m_ChatNavigationPendingG = false;
+  UpdateList(false);
+  UpdateHelp();
+  UpdateEntry();
 }
 
 bool UiModel::Impl::VimIsMotionKey(wint_t p_Key)
@@ -1020,7 +1182,8 @@ int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Co
       break;
     case L'j': t = UiVimMotion::LineDown(s, pos, reps, EMOJI_PAD); p_Linewise = true; break;
     case L'k': t = UiVimMotion::LineUp(s, pos, reps, EMOJI_PAD); p_Linewise = true; break;
-    case L'G': t = VimLineStart(s, n); p_Linewise = true; break;
+    case L'g': t = UiVimMotion::FirstLine(s, std::max(p_Count, 1)); p_Linewise = true; break;
+    case L'G': t = UiVimMotion::LastLine(s, p_Count); p_Linewise = true; break;
     default: p_Valid = false; break;
   }
 
@@ -1379,25 +1542,10 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
   int& entryPos = m_EntryPos[m_CurrentChat.first][m_CurrentChat.second];
   int n = (int)entryStr.size();
 
-  auto selectChatIndex = [this](int p_Index)
-  {
-    AnyUserKeyInput();
-    if (GetEditMessageActive() || m_ChatVec.empty()) return;
-
-    m_CurrentChatIndex = p_Index;
-    m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
-    OnCurrentChatChanged();
-    SetSelectMessageActive(false);
-  };
-
   // ESC: clear pending state / exit visual
   if (p_Key == ESC)
   {
-    m_VimPendingKey = 0;
-    m_VimPendingFind = 0;
-    m_VimPendingTextObj = 0;
-    m_VimPendingReplace = false;
-    m_VimCount = 0;
+    ResetVimPendingCommand();
     if (m_VimVisual)
     {
       m_VimVisual = false;
@@ -1439,6 +1587,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     m_VimPendingTextObj = 0;
     m_VimPendingKey = 0;
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     if (op == 0 && !wasVisual) return;
     if (wasVisual && (op == 0) && !around && (p_Key == L'g'))
     {
@@ -1507,8 +1656,11 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     m_VimPendingFind = 0;
     m_VimLastFindKey = findKey;
     m_VimLastFindChar = p_Key;
-    int count = (m_VimCount > 0) ? m_VimCount : 1;
+    const int motionCount = (m_VimCount > 0) ? m_VimCount : 1;
+    const int count = (m_VimPendingKey != 0) ?
+      UiVimMotion::CombineCounts(m_VimOperatorCount, motionCount) : motionCount;
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     bool incl, lw, valid;
     int target = VimComputeMotion(findKey, p_Key, count, incl, lw, valid);
     if (!valid) { m_VimPendingKey = 0; return; }
@@ -1530,23 +1682,36 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     return;
   }
 
-  // 'g' prefix (gg)
-  if (m_VimPendingKey == L'g')
+  // Resolve the second key in a pending 'g' motion without losing an operator.
+  if (m_VimPendingG)
   {
-    m_VimPendingKey = 0;
+    m_VimPendingG = false;
     if (p_Key == L'g')
     {
-      if (!m_VimVisual)
+      const int motionCount = (m_VimCount > 0) ? m_VimCount : 1;
+      const int count = (m_VimPendingKey != 0) ?
+        UiVimMotion::CombineCounts(m_VimOperatorCount, motionCount) : motionCount;
+      bool incl, linewise, valid;
+      const int target = VimComputeMotion(L'g', 0, count, incl, linewise, valid);
+      if (valid && ((m_VimPendingKey == L'd') || (m_VimPendingKey == L'c') ||
+                    (m_VimPendingKey == L'y')))
       {
-        selectChatIndex(0);
+        const wint_t op = m_VimPendingKey;
+        VimApplyOperator(op, entryPos, target, incl, linewise);
+        if ((op == L'd') || (op == L'y'))
+        {
+          m_VimLast = VimLastChange{op, count, 0, L'g', 0, false, 0, 0};
+        }
       }
-      else
+      else if (valid)
       {
-        entryPos = 0;
+        entryPos = NumUtil::Bound(0, target, n);
         UpdateEntry();
       }
     }
+    m_VimPendingKey = 0;
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     return;
   }
 
@@ -1558,21 +1723,16 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     return;
   }
 
-  int count = (m_VimCount > 0) ? m_VimCount : 1;
+  const bool hadCount = (m_VimCount > 0);
+  int count = hadCount ? m_VimCount : 1;
   bool haveOp = (m_VimPendingKey == L'd') || (m_VimPendingKey == L'c') || (m_VimPendingKey == L'y');
-
-  if (!m_VimVisual && !haveOp && (p_Key == L'G'))
-  {
-    m_VimCount = 0;
-    selectChatIndex((int)m_ChatVec.size() - 1);
-    return;
-  }
 
   // Horizontal arrow keys retain compose cursor movement.
   if ((p_Key == keyLeft) || (p_Key == keyRight))
   {
     m_VimPendingKey = 0;
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     for (int i = 0; i < count; ++i)
     {
       EntryKeyHandler(p_Key);
@@ -1584,6 +1744,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
   {
     m_VimPendingKey = 0;
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     for (int i = 0; i < count; ++i)
     {
       (p_Key == L'J') ? VimHistoryDown() : VimHistoryUp();
@@ -1614,8 +1775,11 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       }
     }
     bool incl, lw, valid;
-    int target = VimComputeMotion(findKey, m_VimLastFindChar, count, incl, lw, valid);
+    const int effectiveCount = haveOp ?
+      UiVimMotion::CombineCounts(m_VimOperatorCount, count) : count;
+    int target = VimComputeMotion(findKey, m_VimLastFindChar, effectiveCount, incl, lw, valid);
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     if (!valid) { m_VimPendingKey = 0; return; }
     if (haveOp)
     {
@@ -1650,6 +1814,8 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     {
       // doubled operator → linewise on current line(s): dd/cc/yy
       m_VimCount = 0;
+      count = UiVimMotion::CombineCounts(m_VimOperatorCount, count);
+      m_VimOperatorCount = 1;
       int from = entryPos, to = entryPos;
       for (int i = 1; i < count; ++i)
       {
@@ -1666,6 +1832,8 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       return;
     }
     m_VimPendingKey = p_Key; // await motion
+    m_VimOperatorCount = count;
+    m_VimCount = 0;
     return;
   }
 
@@ -1686,7 +1854,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
   // 'g' prefix start
   if (p_Key == L'g')
   {
-    m_VimPendingKey = L'g';
+    m_VimPendingG = true;
     return;
   }
 
@@ -1694,8 +1862,14 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
   if (VimIsMotionKey(p_Key))
   {
     bool incl, lw, valid;
-    int target = VimComputeMotion(p_Key, 0, count, incl, lw, valid);
+    int motionCount = ((p_Key == L'G') && !hadCount) ? 0 : count;
+    if (haveOp && ((motionCount > 0) || (m_VimOperatorCount > 1)))
+    {
+      motionCount = UiVimMotion::CombineCounts(m_VimOperatorCount, count);
+    }
+    int target = VimComputeMotion(p_Key, 0, motionCount, incl, lw, valid);
     m_VimCount = 0;
+    m_VimOperatorCount = 1;
     if (!valid) { m_VimPendingKey = 0; return; }
     if (haveOp)
     {
@@ -1704,7 +1878,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       m_VimPendingKey = 0;
       if ((op == L'd') || (op == L'y'))
       {
-        m_VimLast = VimLastChange{op, count, 0, p_Key, 0, false, 0, 0};
+        m_VimLast = VimLastChange{op, motionCount, 0, p_Key, 0, false, 0, 0};
       }
     }
     else
@@ -1717,7 +1891,9 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
 
   // Past here: non-motion commands. A dangling operator is cancelled.
   m_VimPendingKey = 0;
+  m_VimPendingG = false;
   m_VimCount = 0;
+  m_VimOperatorCount = 1;
 
   switch (p_Key)
   {
@@ -3594,7 +3770,9 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
           if ((m_CurrentChat.first == profileId) && (m_CurrentChat.second == chatId))
           {
-            m_CurrentChat = m_ChatVec.at(NumUtil::Bound(0, m_CurrentChatIndex, ((int)m_ChatVec.size() - 1)));
+            const int nextIndex = UiChatNavigation::ClampIndex(m_ChatVec.size(), m_CurrentChatIndex);
+            m_CurrentChat = (nextIndex >= 0) ? m_ChatVec[nextIndex] : s_ChatNone;
+            m_CurrentChatIndex = nextIndex;
             SortChats();
             OnCurrentChatChanged();
             SetSelectMessageActive(false);
@@ -3751,14 +3929,9 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
           if ((m_CurrentChat.first == profileId) && (m_CurrentChat.second == chatId))
           {
-            if (!m_ChatVec.empty())
-            {
-              m_CurrentChat = m_ChatVec.at(NumUtil::Bound(0, m_CurrentChatIndex, ((int)m_ChatVec.size() - 1)));
-            }
-            else
-            {
-              m_CurrentChat = s_ChatNone;
-            }
+            const int nextIndex = UiChatNavigation::ClampIndex(m_ChatVec.size(), m_CurrentChatIndex);
+            m_CurrentChat = (nextIndex >= 0) ? m_ChatVec[nextIndex] : s_ChatNone;
+            m_CurrentChatIndex = nextIndex;
             SortChats();
             OnCurrentChatChanged();
             SetSelectMessageActive(false);
@@ -4550,8 +4723,12 @@ void UiModel::Impl::ReinitView()
   m_View->Init();
 }
 
-void UiModel::Impl::UpdateList()
+void UiModel::Impl::UpdateList(bool p_ReconcileChatNavigation)
 {
+  if (p_ReconcileChatNavigation && m_ChatNavigation.IsFocused())
+  {
+    m_ChatNavigation.Reconcile(GetChatListItems(), m_CurrentChat.first, m_CurrentChat.second);
+  }
   m_View->SetListDirty(true);
   m_View->SetEntryDirty(true);
 }
@@ -6213,10 +6390,17 @@ void UiModel::KeyHandler(wint_t p_Key)
   static wint_t keySelectMention = UiKeyConfig::GetKey("select_mention");
 
   bool isGotoChat = (p_Key == keyGotoChat);
+  bool chatNavigationFocused = false;
   if (isGotoChat && iswprint(keyGotoChat))
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    isGotoChat = GetImpl().GetVimMode() && !GetImpl().GetVimInsertMode() && !GetImpl().GetVimVisual();
+    isGotoChat = !GetImpl().GetVimMode() || GetImpl().CanFocusChatNavigation();
+    chatNavigationFocused = GetImpl().GetChatNavigationFocused();
+  }
+  else
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    chatNavigationFocused = GetImpl().GetChatNavigationFocused();
   }
 
   if (p_Key == keyTerminalResize)
@@ -6253,6 +6437,30 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().OnKeyToggleEmoji();
+  }
+  else if (p_Key == keyQuit)
+  {
+    OnKeyQuit();
+  }
+  else if (p_Key == keyOtherCommandsHelp)
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    GetImpl().OnKeyOtherCommandsHelp();
+  }
+  else if (p_Key == keyDecreaseListWidth)
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    GetImpl().OnKeyDecreaseListWidth();
+  }
+  else if (p_Key == keyIncreaseListWidth)
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    GetImpl().OnKeyIncreaseListWidth();
+  }
+  else if (chatNavigationFocused)
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    GetImpl().ChatNavigationKeyHandler(p_Key);
   }
   else if (p_Key == keyNextChat)
   {
@@ -6301,10 +6509,6 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().OnKeyEnd();
-  }
-  else if (p_Key == keyQuit)
-  {
-    OnKeyQuit();
   }
   else if (p_Key == keySendMsg)
   {
@@ -6362,11 +6566,6 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     OnKeySelectContact();
   }
-  else if (p_Key == keyOtherCommandsHelp)
-  {
-    std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    GetImpl().OnKeyOtherCommandsHelp();
-  }
   else if (p_Key == keyCut)
   {
     OnKeyCut();
@@ -6396,16 +6595,6 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().OnKeyCancel();
-  }
-  else if (p_Key == keyDecreaseListWidth)
-  {
-    std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    GetImpl().OnKeyDecreaseListWidth();
-  }
-  else if (p_Key == keyIncreaseListWidth)
-  {
-    std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    GetImpl().OnKeyIncreaseListWidth();
   }
   else if (p_Key == keyOpenMsg)
   {
@@ -6723,6 +6912,36 @@ int UiModel::GetVimVisualAnchorLocked()
   return GetImpl().GetVimVisualAnchor();
 }
 
+bool UiModel::GetChatNavigationFocusedLocked()
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatNavigationFocused();
+}
+
+bool UiModel::GetChatNavigationFilteringLocked()
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatNavigationFiltering();
+}
+
+std::wstring UiModel::GetChatNavigationQueryLocked()
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatNavigationQuery();
+}
+
+std::vector<UiChatListItem> UiModel::GetChatNavigationVisibleItemsLocked()
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatNavigationVisibleItems();
+}
+
+UiChatListItem UiModel::GetChatNavigationCandidateLocked()
+{
+  nc_assert(m_ModelMutex.owns_lock());
+  return GetImpl().GetChatNavigationCandidate();
+}
+
 int UiModel::GetHelpOffsetLocked()
 {
   nc_assert(m_ModelMutex.owns_lock());
@@ -6836,6 +7055,12 @@ void UiModel::OnKeyGotoChat()
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     if (GetImpl().GetEditMessageActive()) return;
+    if (GetImpl().GetVimMode())
+    {
+      if (!GetImpl().CanFocusChatNavigation()) return;
+      GetImpl().FocusChatNavigation();
+      return;
+    }
   }
 
   // Open modal dialog without model mutex held

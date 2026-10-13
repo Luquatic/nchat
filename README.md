@@ -35,7 +35,8 @@ Fork-specific defaults
 - `Enter` sends the composed message and `Shift Enter` inserts a line break
 - Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
 - In Normal mode, `h`/`j`/`k`/`l` move through the compose entry,
-  `gg`/`G` select the first/last chat, and `J`/`K` select a newer/older message
+  `gg`/`G` move to the first/last compose line, and `J`/`K` select a newer/older message
+- `/` focuses the chat sidebar; use `j`/`k` to browse and `/` again to fuzzy-filter
 - The status and help bars adapt to the active Vim mode
 - `Alt-u` describes the selected image when `describe_image_command` is set
 
@@ -68,7 +69,7 @@ Interactive Commands:
     Ctrl-f      jump to unread chat
     Ctrl-g      toggle show help bar
     Ctrl-l      toggle show contact list
-    /           goto chat (Vim Normal mode)
+    /           focus chat list (Vim Normal mode)
     Ctrl-p      toggle show top bar
     Ctrl-q      quit
     Ctrl-s      insert emoji
@@ -899,8 +900,8 @@ Supported commands in normal mode:
 
 | Group | Commands |
 | ----- | -------- |
-| Motions | `h j k l 0 ^ $`, `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T`; `G` remains a compose motion with an operator or in Visual mode |
-| Navigation | `gg G` (first/last chat), `J K` (newer/older message) |
+| Motions | `h j k l 0 ^ $`, `gg G` (first/last line), `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T` |
+| Navigation | `/` (focus chat list), `J K` (newer/older message) |
 | Operators | `d c y` + any motion; `dd cc yy` (line); `D C` (to end of line) |
 | Edit | `x X`, `s S` (substitute), `o O` (open line), `p P` (paste), `u` (undo) |
 | Modes | `i a A I` (insert), `v` (visual), `vig` (select all), `Esc` (normal) |
@@ -909,7 +910,16 @@ Supported commands in normal mode:
 Visual mode (`v`) highlights the selection and applies `d c y x` to it.
 `vig` selects the entire compose buffer regardless of the cursor position.
 Up and Down navigate message history in both insert and normal modes.
-When `vim_mode=0` there is no behavioral change and zero overhead.
+
+In the focused chat list, `j`/`k` and the arrow keys move the candidate without
+changing the active chat, `gg`/`G` move to the first/last visible chat, and
+Enter or `l` opens it. `/` enters fuzzy filtering; while typing, use Up/Down or
+`Ctrl-n`/`Ctrl-p` to move through matches. Escape returns from filter input to
+list navigation, while Escape or `q` leaves the list without changing chats.
+`Ctrl-x` clears the current filter. Candidate matches are ranked by contiguous,
+word-boundary, early, and tightly grouped characters.
+
+When `vim_mode=0`, chat selection remains in the modal picker.
 
 ~/.config/nchat/key.conf
 ------------------------

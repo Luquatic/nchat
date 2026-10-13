@@ -14,7 +14,9 @@
 #include "uihistoryview.h"
 #include "uikeyconfig.h"
 #include "uilistborderview.h"
+#include "uilistlayout.h"
 #include "uilistview.h"
+#include "uimodel.h"
 #include "uiscreen.h"
 #include "uistatusview.h"
 #include "uitopview.h"
@@ -50,7 +52,10 @@ void UiView::Init()
   }
   m_UiScreen = std::make_shared<UiScreen>();
 
-  const int chatX = (m_ListEnabled && (m_ListWidth > 0)) ? m_ListWidth + 1 : 0;
+  const int listWidth = UiListLayout::VisibleWidth(m_UiScreen->W(), m_ListEnabled ? m_ListWidth : 0);
+  const int listHeight = m_UiScreen->H() - (m_TopEnabled ? 1 : 0) - (m_HelpEnabled ? 1 : 0);
+  const bool listVisible = (listWidth > 0) && (listHeight >= 3);
+  const int chatX = listVisible ? listWidth + 1 : 0;
   const int chatWidth = m_UiScreen->W() - chatX;
 
   {
@@ -90,11 +95,11 @@ void UiView::Init()
   }
 
   {
-    int w = m_ListWidth;
+    int w = listWidth;
     int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = 0;
     int y = m_UiTopView->H();
-    UiViewParams params(x, y, w, h, m_ListEnabled, m_UiModel);
+    UiViewParams params(x, y, w, h, listVisible, m_UiModel);
     m_UiListView = std::make_shared<UiListView>(params);
   }
 
@@ -103,7 +108,7 @@ void UiView::Init()
     int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = m_UiListView->X() + m_UiListView->W();
     int y = m_UiTopView->H();
-    UiViewParams params(x, y, w, h, m_ListEnabled && (m_ListWidth > 0), m_UiModel);
+    UiViewParams params(x, y, w, h, listVisible, m_UiModel);
     m_UiListBorderView = std::make_shared<UiListBorderView>(params);
   }
 
@@ -128,9 +133,10 @@ void UiView::Draw()
   m_UiListBorderView->Draw();
   m_UiHistoryView->Draw();
   const bool softwareCursor = m_UiHistoryView->HasActiveMedia();
+  const bool chatNavigationFocused = m_UiModel->GetChatNavigationFocusedLocked();
   m_UiEntryView->SetSoftwareCursor(softwareCursor);
   m_UiEntryView->Draw();
-  curs_set(softwareCursor ? 0 : 1);
+  curs_set((softwareCursor || chatNavigationFocused) ? 0 : 1);
   m_UiHistoryView->ResumeMedia();
 }
 
@@ -178,6 +184,20 @@ void UiView::SetListEnabled(bool p_Enabled)
 bool UiView::GetListEnabled()
 {
   return m_ListEnabled;
+}
+
+bool UiView::EnsureListVisible()
+{
+  m_ListEnabled = true;
+  if (m_ListWidth < 3) m_ListWidth = 14;
+  const int visibleWidth = UiListLayout::VisibleWidth(m_UiScreen->W(), m_ListWidth);
+  if (visibleWidth == 0) return false;
+  return true;
+}
+
+bool UiView::IsListVisible()
+{
+  return m_UiListView && (m_UiListView->W() > 0);
 }
 
 void UiView::SetListDirty(bool p_Dirty)
@@ -250,7 +270,7 @@ void UiView::DecreaseListWidth()
 
 void UiView::IncreaseListWidth()
 {
-  if (m_ListWidth < m_UiScreen->W())
+  if (m_ListWidth < (m_UiScreen->W() - 2))
   {
     ++m_ListWidth;
   }

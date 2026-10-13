@@ -69,29 +69,26 @@ void UiChatListDialog::UpdateList()
 
     if (name.empty()) continue;
 
-    if (m_FilterStr.empty() ||
-        (StrUtil::ToFold(name).find(StrUtil::ToFold(StrUtil::ToString(m_FilterStr))) != std::string::npos))
+    std::string displayName = name + m_Model->GetProfileSuffix(profileId);
+
+    if (!emojiEnabled)
     {
-      std::string displayName = name + m_Model->GetProfileSuffix(profileId);
-
-      if (!emojiEnabled)
-      {
-        displayName = StrUtil::Textize(displayName);
-      }
-
-      static const bool developerMode = AppUtil::GetDeveloperMode();
-      if (developerMode)
-      {
-        displayName += " [" + chatId + "]";
-      }
-
-      UiChatListItem chatListItem;
-      chatListItem.profileId = profileId;
-      chatListItem.chatId = chatId;
-      chatListItem.name = displayName;
-
-      localChatListItemVec.push_back(chatListItem);
+      displayName = StrUtil::Textize(displayName);
     }
+
+    static const bool developerMode = AppUtil::GetDeveloperMode();
+    if (developerMode)
+    {
+      displayName += " [" + chatId + "]";
+    }
+
+    UiChatListItem chatListItem;
+    chatListItem.profileId = profileId;
+    chatListItem.chatId = chatId;
+    chatListItem.name = displayName;
+    chatListItem.searchName = name;
+
+    localChatListItemVec.push_back(chatListItem);
   }
 
   static const bool chatPickerSortedAlphabetically =
@@ -104,6 +101,8 @@ void UiChatListDialog::UpdateList()
       return lhs.name < rhs.name;
     });
   }
+
+  localChatListItemVec = UiChatFilter::Rank(localChatListItemVec, m_FilterStr);
 
   for (const auto& chatListItem : localChatListItemVec)
   {

@@ -12,6 +12,12 @@
 
 namespace UiVimMotion
 {
+  inline int CombineCounts(int p_OperatorCount, int p_MotionCount)
+  {
+    const long long combined = (long long)std::max(p_OperatorCount, 1) * std::max(p_MotionCount, 1);
+    return (int)std::min(combined, 100000LL);
+  }
+
   inline int NormalizePadding(const std::wstring& p_Str, int p_Pos, wchar_t p_Pad, bool p_Forward)
   {
     if ((p_Pad != 0) && (p_Pos >= 0) && (p_Pos < (int)p_Str.size()) && (p_Str[p_Pos] == p_Pad))
@@ -73,6 +79,23 @@ namespace UiVimMotion
       ++p_Pos;
     }
     return p_Pos;
+  }
+
+  inline int FirstLine(const std::wstring& p_Str, int p_Count)
+  {
+    int pos = 0;
+    for (int line = 1; line < std::max(p_Count, 1); ++line)
+    {
+      const int lineEnd = LineEnd(p_Str, pos);
+      if (lineEnd >= (int)p_Str.size()) return LineStart(p_Str, (int)p_Str.size());
+      pos = lineEnd + 1;
+    }
+    return pos;
+  }
+
+  inline int LastLine(const std::wstring& p_Str, int p_Count)
+  {
+    return (p_Count > 0) ? FirstLine(p_Str, p_Count) : LineStart(p_Str, (int)p_Str.size());
   }
 
   inline int LineDown(const std::wstring& p_Str, int p_Pos, int p_Count, wchar_t p_Pad = 0)

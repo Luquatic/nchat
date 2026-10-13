@@ -189,7 +189,17 @@ UiHistoryView::UiHistoryView(const UiViewParams& p_Params)
     int paddedX = m_X + hpad;
     m_PaddedH = m_H - (vpad * 2);
     m_PaddedW = m_W - (hpad * 2);
-    m_PaddedWin = newwin(m_PaddedH, m_PaddedW, paddedY, paddedX);
+    if ((m_PaddedH > 0) && (m_PaddedW > 0))
+    {
+      m_PaddedWin = newwin(m_PaddedH, m_PaddedW, paddedY, paddedX);
+    }
+    if (m_PaddedWin == nullptr)
+    {
+      delwin(m_Win);
+      m_Win = nullptr;
+      m_Enabled = false;
+      return;
+    }
 
     static int attributeTextNormal = UiColorConfig::GetAttribute("history_text_attr");
     static int colorPairTextRecv = UiColorConfig::GetColorPair("history_text_recv_color");

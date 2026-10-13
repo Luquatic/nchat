@@ -16,9 +16,14 @@ UiViewBase::UiViewBase(const UiViewParams& p_Params)
   , m_Model(p_Params.model)
   , m_Dirty(true)
 {
-  if (!m_Enabled) return;
+  if (!m_Enabled || (m_W <= 0) || (m_H <= 0) || (m_X < 0) || (m_Y < 0))
+  {
+    m_Enabled = false;
+    return;
+  }
 
   m_Win = newwin(m_H, m_W, m_Y, m_X);
+  if (m_Win == nullptr) m_Enabled = false;
 }
 
 UiViewBase::~UiViewBase()

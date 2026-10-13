@@ -63,6 +63,29 @@ static void TestHorizontalMotionsSkipEmojiPadding()
   unittest::ExpectEqual(int, UiVimMotion::Right(text, 0, 1, pad), 2);
 }
 
+static void TestBufferLineMotionsSupportCounts()
+{
+  const std::wstring text = L"one\ntwo\nthree";
+
+  unittest::ExpectEqual(int, UiVimMotion::FirstLine(text, 1), 0);
+  unittest::ExpectEqual(int, UiVimMotion::FirstLine(text, 2), 4);
+  unittest::ExpectEqual(int, UiVimMotion::FirstLine(text, 99), 8);
+  unittest::ExpectEqual(int, UiVimMotion::LastLine(text, 0), 8);
+  unittest::ExpectEqual(int, UiVimMotion::LastLine(text, 2), 4);
+}
+
+static void TestBufferLineMotionsHandleEmptyText()
+{
+  unittest::ExpectEqual(int, UiVimMotion::FirstLine(L"", 1), 0);
+  unittest::ExpectEqual(int, UiVimMotion::LastLine(L"", 0), 0);
+}
+
+static void TestOperatorAndMotionCountsMultiply()
+{
+  unittest::ExpectEqual(int, UiVimMotion::CombineCounts(2, 3), 6);
+  unittest::ExpectEqual(int, UiVimMotion::CombineCounts(1000, 1000), 100000);
+}
+
 int main()
 {
   int rv = 0;
@@ -74,6 +97,9 @@ int main()
     TestUnavailableVerticalMotionsAreInvalid();
     TestVerticalMotionsNeverLandOnEmojiPadding();
     TestHorizontalMotionsSkipEmojiPadding();
+    TestBufferLineMotionsSupportCounts();
+    TestBufferLineMotionsHandleEmptyText();
+    TestOperatorAndMotionCountsMultiply();
   }
   catch (const std::exception& ex)
   {

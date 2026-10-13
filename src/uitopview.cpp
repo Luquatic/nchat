@@ -7,6 +7,8 @@
 
 #include "uitopview.h"
 
+#include <algorithm>
+
 #include "appconfig.h"
 #include "apputil.h"
 #include "status.h"
@@ -72,7 +74,9 @@ void UiTopView::Draw()
   int topStrLeftWidth = StrUtil::WStringWidth(topWStrLeft);
   int topStrRightWidth = StrUtil::WStringWidth(topWStrRight);
 
-  std::wstring topWStr = topWStrLeft + std::wstring(m_W - topStrLeftWidth - topStrRightWidth, ' ') + topWStrRight;
+  const int spacerWidth = std::max(m_W - topStrLeftWidth - topStrRightWidth, 0);
+  std::wstring topWStr = topWStrLeft + std::wstring(spacerWidth, ' ') + topWStrRight;
+  topWStr = StrUtil::TrimPadWString(topWStr, m_W);
   mvwaddnwstr(m_Win, 0, 0, topWStr.c_str(), topWStr.size());
 
   wattroff(m_Win, attribute | colorPair);

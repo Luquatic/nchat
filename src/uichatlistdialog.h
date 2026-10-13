@@ -9,17 +9,8 @@
 
 #include <string>
 #include <vector>
-#include <unordered_map>
-
-#include "protocol.h"
+#include "uichatnavigation.h"
 #include "uilistdialog.h"
-
-struct UiChatListItem
-{
-  std::string profileId;
-  std::string chatId;
-  std::string name;
-};
 
 class UiChatListDialog : public UiListDialog
 {
