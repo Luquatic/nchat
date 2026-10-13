@@ -1804,6 +1804,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     m_VimVisualLinewise = false;
     VimApplyOperator(op, m_VimVisualAnchor, entryPos, !linewise /*inclusive*/, linewise);
     m_View->SetStatusDirty(true);
+    UpdateHelp();
     return;
   }
 
