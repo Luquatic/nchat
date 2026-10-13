@@ -22,7 +22,7 @@ UiListDialog::UiListDialog(const UiDialogParams& p_Params, bool p_ShadeHidden)
   : UiDialog(p_Params)
   , m_ShadeHidden(p_ShadeHidden)
   , m_VimMode(UiConfig::GetBool("vim_mode"))
-  , m_FilterMode(true)
+  , m_FilterMode(!m_VimMode)
 {
   m_Model->SetListDialogActive(true);
 }
@@ -114,7 +114,8 @@ void UiListDialog::KeyHandler(wint_t p_Key)
     m_Result = false;
     m_Running = false;
   }
-  else if (p_Key == keyQuit)
+  else if (((p_Key == keyQuit) && (!m_VimMode || !m_FilterMode)) ||
+           (m_VimMode && !m_FilterMode && (p_Key == L'q')))
   {
     m_Result = false;
     m_Running = false;
@@ -124,6 +125,30 @@ void UiListDialog::KeyHandler(wint_t p_Key)
     m_FilterMode = false;
     UpdateFooter();
     OnSelect();
+  }
+  else if (m_VimMode && !m_FilterMode && m_VimPendingG)
+  {
+    m_VimPendingG = false;
+    if (p_Key == L'g')
+    {
+      m_Index = 0;
+    }
+  }
+  else if (m_VimMode && !m_FilterMode &&
+           (((p_Key >= L'1') && (p_Key <= L'9')) || ((p_Key == L'0') && (m_VimCount > 0))))
+  {
+    m_VimCount = (m_VimCount * 10) + (int)(p_Key - L'0');
+    if (m_VimCount > 100000) m_VimCount = 100000;
+    return;
+  }
+  else if (m_VimMode && !m_FilterMode && (p_Key == L'g'))
+  {
+    m_VimPendingG = true;
+    return;
+  }
+  else if (m_VimMode && !m_FilterMode && (p_Key == L'G'))
+  {
+    m_Index = std::numeric_limits<int>::max();
   }
   else if ((p_Key == keyRight) || (p_Key == keyOk) || (m_VimMode && !m_FilterMode && (p_Key == L'l')))
   {
@@ -149,11 +174,11 @@ void UiListDialog::KeyHandler(wint_t p_Key)
   }
   else if ((p_Key == keyUp) || (m_VimMode && !m_FilterMode && (p_Key == L'k')))
   {
-    m_Index -= 1;
+    m_Index -= (p_Key == L'k') ? std::max(m_VimCount, 1) : 1;
   }
   else if ((p_Key == keyDown) || (m_VimMode && !m_FilterMode && (p_Key == L'j')))
   {
-    m_Index += 1;
+    m_Index += (p_Key == L'j') ? std::max(m_VimCount, 1) : 1;
   }
   else if (p_Key == keyHome)
   {
@@ -188,6 +213,8 @@ void UiListDialog::KeyHandler(wint_t p_Key)
     isDirty = false;
   }
 
+  m_VimPendingG = false;
+  m_VimCount = 0;
   m_Index = NumUtil::Bound(0, m_Index, std::max((int)m_Items.size() - 1, 0));
 
   if (isDirty)
@@ -199,6 +226,7 @@ void UiListDialog::KeyHandler(wint_t p_Key)
 void UiListDialog::Draw()
 {
   static int colorPair = UiColorConfig::GetColorPair("dialog_color");
+  static int indexColorPair = UiColorConfig::GetColorPair("dialog_index_color");
   static int shadedColorPair = UiColorConfig::GetColorPair("dialog_shaded_color");
   static int attribute = UiColorConfig::GetAttribute("dialog_attr");
   static int attributeSelected = UiColorConfig::GetAttribute("dialog_attr_selected");
@@ -209,10 +237,17 @@ void UiListDialog::Draw()
   wattron(m_Win, attribute | colorPair);
 
   int offset = NumUtil::Bound(0, (m_Index - (m_H / 2)), std::max(0, ((int)m_Items.size() - m_H)));
+  const int indexWidth = (int)std::to_wstring(std::max((int)m_Items.size() - 1, 0)).size();
+  const int prefixWidth = indexWidth + 2;
   for (int i = offset; i < std::min((offset + m_H), (int)m_Items.size()); ++i)
   {
     const std::wstring& wdisp = m_Items.at(i);
     const bool isShaded = m_ShadeHidden && (wdisp.rfind(hiddenIndicator, 0) == 0);
+    const bool isSelected = (i == m_Index);
+    const int rowColorPair = isShaded ? shadedColorPair : colorPair;
+    const int relativePosition = (i >= m_Index) ? (i - m_Index) : (m_Index - i);
+    std::wstring relativeIndex = std::to_wstring(relativePosition);
+    relativeIndex = std::wstring(indexWidth - (int)relativeIndex.size(), L' ') + relativeIndex + L"  ";
 
     if (isShaded)
     {
@@ -220,15 +255,26 @@ void UiListDialog::Draw()
       wattron(m_Win, shadedColorPair);
     }
 
-    if (i == m_Index)
+    wattroff(m_Win, rowColorPair);
+    wattroff(m_Win, attribute);
+    wattron(m_Win, indexColorPair);
+    mvwaddnwstr(m_Win, (i - offset), 0, relativeIndex.c_str(), std::min(prefixWidth, m_W));
+    wattroff(m_Win, indexColorPair);
+    wattron(m_Win, attribute | rowColorPair);
+    if (isSelected)
     {
       wattroff(m_Win, attribute);
       wattron(m_Win, attributeSelected);
     }
 
-    mvwaddnwstr(m_Win, (i - offset), 0, wdisp.c_str(), std::min((int)wdisp.size(), m_W));
+    const int itemWidth = std::max(m_W - prefixWidth, 0);
+    if (itemWidth > 0)
+    {
+      const std::wstring item = StrUtil::TrimPadWString(wdisp, itemWidth);
+      mvwaddnwstr(m_Win, (i - offset), prefixWidth, item.c_str(), (int)item.size());
+    }
 
-    if (i == m_Index)
+    if (isSelected)
     {
       wattroff(m_Win, attributeSelected);
       wattron(m_Win, attribute);

@@ -36,8 +36,10 @@ protected:
   bool m_ShadeHidden = false;
   bool m_VimMode = false;
   bool m_FilterMode = true;
+  bool m_VimPendingG = false;
   bool m_Running = true;
   bool m_Result = false;
+  int m_VimCount = 0;
   std::wstring m_FilterStr;
   std::vector<std::wstring> m_Items;
   int m_Index = 0;

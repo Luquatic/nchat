@@ -30,6 +30,7 @@ void UiColorConfig::Init()
   const std::string defaultReactionColor = (COLORS > 8) ? "gray" : "";
   const std::string defaultSentColor = (COLORS > 8) ? "gray" : "";
   const std::string defaultShadedColor = (COLORS > 8) ? "gray" : "";
+  const std::string defaultDialogIndexColor = (COLORS > 8) ? "gray" : "";
   const std::string defaultQuotedColor = (COLORS > 8) ? "gray" : "";
   const std::string defaultAttachmentColor = (COLORS > 8) ? "gray" : "";
   const std::map<std::string, std::string> defaultConfig =
@@ -96,6 +97,8 @@ void UiColorConfig::Init()
     { "dialog_border_color_fg", "" },
     { "dialog_color_bg", "" },
     { "dialog_color_fg", "" },
+    { "dialog_index_color_bg", "" },
+    { "dialog_index_color_fg", defaultDialogIndexColor },
     { "dialog_shaded_color_bg", "" },
     { "dialog_shaded_color_fg", defaultShadedColor },
 
@@ -132,7 +135,7 @@ int UiColorConfig::GetColorPair(const std::string& p_Param)
   const int id = colorPairId;
   std::string fgConfig = m_Config.Get(p_Param + "_fg");
   std::string bgConfig = m_Config.Get(p_Param + "_bg");
-  if (p_Param == "dialog_border_color")
+  if ((p_Param == "dialog_border_color") || (p_Param == "dialog_index_color"))
   {
     if (fgConfig.empty()) fgConfig = m_Config.Get("dialog_color_fg");
     if (bgConfig.empty()) bgConfig = m_Config.Get("dialog_color_bg");
