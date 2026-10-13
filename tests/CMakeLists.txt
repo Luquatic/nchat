@@ -10,6 +10,7 @@ macro(add_unit_test testname)
   # Headers
   target_include_directories(${testname} PRIVATE "../lib/common/src")
   target_include_directories(${testname} PRIVATE "../lib/ncutil/src")
+  target_include_directories(${testname} PRIVATE "../src")
 
   # Compiler flags
   set_target_properties(${testname} PROPERTIES COMPILE_FLAGS
@@ -34,3 +35,7 @@ endmacro()
 add_unit_test(test001)
 add_unit_test(test002)
 add_unit_test(test003)
+add_unit_test(test004)
+add_unit_test(test005)
+add_unit_test(test006)
+add_unit_test(test007)

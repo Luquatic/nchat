@@ -33,6 +33,7 @@
 #include "timeutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
+#include "uimediapolicy.h"
 #include "uimodel.h"
 
 extern char** environ;
@@ -204,6 +205,9 @@ UiHistoryView::~UiHistoryView()
   {
     StopVideoProcess(videoProcess.second.processId, videoProcess.second.socketPath);
   }
+  const std::string restoreCursor = m_MediaCursor.Restore();
+  fwrite(restoreCursor.data(), 1, restoreCursor.size(), stdout);
+  fflush(stdout);
   if (m_PaddedWin != nullptr)
   {
     delwin(m_PaddedWin);
@@ -423,7 +427,8 @@ void UiHistoryView::Draw()
         static const bool hasMpv = SysUtil::RunCommand("command -v mpv");
         const int maxImageHeight = std::min(std::max(1, UiConfig::GetNum("attachment_image_max_height")),
                                             std::max(1, m_PaddedH / 2));
-        if (isVideoPreview && hasMpv && (getenv("KITTY_WINDOW_ID") != nullptr))
+        const bool hasKitty = getenv("KITTY_WINDOW_ID") != nullptr;
+        if (UiMediaPolicy::ShouldAutoplayVideo(isVideoPreview, isSelectedMessage, hasMpv, hasKitty))
         {
           const std::string cacheKey = "video|" + fileInfo.filePath + "|" +
             std::to_string(maxContentWidth) + "x" + std::to_string(maxImageHeight);
@@ -472,14 +477,35 @@ void UiHistoryView::Draw()
           if (isVideoPreview)
           {
             static const bool hasFfmpeg = SysUtil::RunCommand("command -v ffmpeg");
-            previewPath = FileUtil::GetTempDir() + "/preview-" +
+            previewPath = FileUtil::GetTempDir() + "/video-preview-" +
+              UiMediaPolicy::GetVideoPreviewCacheVersion() + "-" +
               std::to_string(std::hash<std::string>{ }(fileInfo.filePath)) + ".png";
             if (hasFfmpeg && !FileUtil::Exists(previewPath))
             {
-              const std::string cmd = "ffmpeg -loglevel error -y -i '" +
-                StrUtil::EscapeSingleQuote(fileInfo.filePath) + "' -frames:v 1 '" +
-                StrUtil::EscapeSingleQuote(previewPath) + "'";
-              SysUtil::RunCommand(cmd);
+              const std::string tempPreviewPath = previewPath + ".tmp.png";
+              unlink(tempPreviewPath.c_str());
+              const std::string inputArg = "ffmpeg -loglevel error -y -i '" +
+                StrUtil::EscapeSingleQuote(fileInfo.filePath) + "' ";
+              const std::string outputArg = "-frames:v 1 '" +
+                StrUtil::EscapeSingleQuote(tempPreviewPath) + "'";
+              const std::string iconCmd = inputArg + "-vf \"" +
+                UiMediaPolicy::GetVideoPreviewFilter() + "\" " + outputArg;
+              bool generated = SysUtil::RunCommand(iconCmd) &&
+                (FileUtil::GetMimeType(tempPreviewPath).rfind("image/", 0) == 0);
+              if (!generated)
+              {
+                unlink(tempPreviewPath.c_str());
+                generated = SysUtil::RunCommand(inputArg + outputArg) &&
+                  (FileUtil::GetMimeType(tempPreviewPath).rfind("image/", 0) == 0);
+              }
+              if (generated)
+              {
+                FileUtil::Move(tempPreviewPath, previewPath);
+              }
+              else
+              {
+                unlink(tempPreviewPath.c_str());
+              }
             }
           }
 
@@ -869,22 +895,49 @@ void UiHistoryView::SuspendMedia()
     }
     else
     {
-      unlink(process.socketPath.c_str());
+      StopVideoProcess(process.processId, process.socketPath);
       videoProcess = m_VideoProcesses.erase(videoProcess);
     }
   }
+  const std::string restoreCursor = m_MediaCursor.Restore();
+  fwrite(restoreCursor.data(), 1, restoreCursor.size(), stdout);
+  fflush(stdout);
 }
 
 void UiHistoryView::ResumeMedia()
 {
-  for (auto& videoProcess : m_VideoProcesses)
+  const std::string saveCursor = m_MediaCursor.Save(!m_VideoProcesses.empty());
+  fwrite(saveCursor.data(), 1, saveCursor.size(), stdout);
+  fflush(stdout);
+  for (auto videoProcess = m_VideoProcesses.begin(); videoProcess != m_VideoProcesses.end();)
   {
-    VideoProcess& process = videoProcess.second;
+    VideoProcess& process = videoProcess->second;
     if (process.suspended && (::kill(process.processId, SIGCONT) == 0))
     {
       process.suspended = false;
+      ++videoProcess;
+    }
+    else if (process.suspended)
+    {
+      StopVideoProcess(process.processId, process.socketPath);
+      videoProcess = m_VideoProcesses.erase(videoProcess);
+    }
+    else
+    {
+      ++videoProcess;
     }
   }
+  if (m_VideoProcesses.empty())
+  {
+    const std::string restoreCursor = m_MediaCursor.Restore();
+    fwrite(restoreCursor.data(), 1, restoreCursor.size(), stdout);
+    fflush(stdout);
+  }
+}
+
+bool UiHistoryView::HasActiveMedia() const
+{
+  return !m_VideoProcesses.empty();
 }
 
 int UiHistoryView::GetHistoryShowCount()

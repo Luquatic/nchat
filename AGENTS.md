@@ -1,10 +1,5 @@
 # Repository Guide
 
-## Scope
-
-- nchat is feature-complete and in maintenance mode. Read `doc/SCOPE.md` before feature work; accepted changes are primarily fixes, protocol updates, portability, packaging, and documentation.
-- Keep fixes narrowly scoped. Upstream policy rejects unrelated refactoring or reformatting and generally avoids new dependencies or changes under bundled third-party trees such as `lib/*/ext/`.
-
 ## Architecture
 
 - `src/` is the ncurses application and UI. `src/main.cpp` creates protocol implementations and dynamically loads their shared libraries by default.

@@ -43,6 +43,11 @@ UiView::~UiView()
 
 void UiView::Init()
 {
+  if (m_UiHistoryView)
+  {
+    m_UiHistoryView->SuspendMedia();
+    m_UiHistoryView.reset();
+  }
   m_UiScreen = std::make_shared<UiScreen>();
 
   const int chatX = (m_ListEnabled && (m_ListWidth > 0)) ? m_ListWidth + 1 : 0;
@@ -122,8 +127,10 @@ void UiView::Draw()
   m_UiListView->Draw();
   m_UiListBorderView->Draw();
   m_UiHistoryView->Draw();
+  const bool softwareCursor = m_UiHistoryView->HasActiveMedia();
+  m_UiEntryView->SetSoftwareCursor(softwareCursor);
   m_UiEntryView->Draw();
-  curs_set(1);
+  curs_set(softwareCursor ? 0 : 1);
   m_UiHistoryView->ResumeMedia();
 }
 

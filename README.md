@@ -34,8 +34,8 @@ Fork-specific defaults
 ----------------------
 - `Enter` sends the composed message and `Shift Enter` inserts a line break
 - Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
-- In Normal mode, `j`/`k` select the next/previous chat, `gg`/`G` select the
-  first/last chat, and `J`/`K` select a newer/older message
+- In Normal mode, `h`/`j`/`k`/`l` move through the compose entry,
+  `gg`/`G` select the first/last chat, and `J`/`K` select a newer/older message
 - The status and help bars adapt to the active Vim mode
 - `Alt-u` describes the selected image when `describe_image_command` is set
 
@@ -109,7 +109,6 @@ Interactive Commands for Selected Message:
 Interactive Commands for Text Input:
 
     Ctrl-a      move cursor to start of line
-    Ctrl-c      clear input buffer
     Ctrl-e      move cursor to end of line
     Ctrl-k      delete from cursor to end of line
     Ctrl-u      delete from cursor to start of line
@@ -482,7 +481,6 @@ This configuration file holds general user interface settings. Default content:
     top_show_version=0
     transfer_send_caption=1
     typing_status_share=1
-    undo_clear_input=1
     unread_indicator=*
     vim_insert_escape=jk
     vim_insert_escape_timeout_ms=250
@@ -873,11 +871,6 @@ Specifies if entered text should be sent as caption when transferring a file.
 Specifies whether to share typing status with other user(s) in the
 conversation.
 
-### undo_clear_input
-
-Specifies whether undoing clearing of input buffer (by pressing ctrl-c again)
-is enabled.
-
 ### unread_indicator
 
 Specifies the character to suffix chats with unread messages in the chat list.
@@ -906,14 +899,15 @@ Supported commands in normal mode:
 
 | Group | Commands |
 | ----- | -------- |
-| Motions | `h l 0 ^ $`, `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T`; `G` remains a compose motion with an operator or in Visual mode |
-| Navigation | `j k` (next/previous chat), `gg G` (first/last chat), `J K` (newer/older message) |
+| Motions | `h j k l 0 ^ $`, `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T`; `G` remains a compose motion with an operator or in Visual mode |
+| Navigation | `gg G` (first/last chat), `J K` (newer/older message) |
 | Operators | `d c y` + any motion; `dd cc yy` (line); `D C` (to end of line) |
-| Edit | `x X`, `s S` (substitute), `o O` (open line), `p P` (paste) |
-| Modes | `i a A I` (insert), `v` (visual), `Esc` (normal) |
+| Edit | `x X`, `s S` (substitute), `o O` (open line), `p P` (paste), `u` (undo) |
+| Modes | `i a A I` (insert), `v` (visual), `vig` (select all), `Esc` (normal) |
 | Counts | e.g. `3w`, `d3w`, `2dd` |
 
 Visual mode (`v`) highlights the selection and applies `d c y x` to it.
+`vig` selects the entire compose buffer regardless of the cursor position.
 Up and Down navigate message history in both insert and normal modes.
 When `vim_mode=0` there is no behavioral change and zero overhead.
 
@@ -928,8 +922,7 @@ This configuration file holds user interface key bindings. Default content:
     backward_kill_word=\33\177
     backward_word=
     begin_line=KEY_CTRLA
-    cancel=KEY_CTRLC
-    clear=KEY_CTRLC
+    cancel=KEY_NONE
     copy=\33\143
     cut=\33\170
     decrease_list_width=\33\54

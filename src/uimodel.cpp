@@ -43,6 +43,7 @@
 #include "uimessagedialog.h"
 #include "uiskintonelistdialog.h"
 #include "uitextinputdialog.h"
+#include "uivimmotion.h"
 #include "uiview.h"
 
 // ---------------------------------------------------------------------
@@ -580,6 +581,7 @@ void UiModel::Impl::SendMessage()
 
   SendProtocolRequest(profileId, sendMessageRequest);
 
+  ResetVimEdit();
   entryStr.clear();
   entryPos = 0;
 
@@ -599,6 +601,11 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
 {
   AnyUserKeyInput();
 
+  if (m_VimMode && m_VimInsertMode)
+  {
+    BeginVimEdit();
+  }
+
   static wint_t keyDown = UiKeyConfig::GetKey("down");
   static wint_t keyUp = UiKeyConfig::GetKey("up");
   static wint_t keyLeft = UiKeyConfig::GetKey("left");
@@ -614,7 +621,6 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
   static wint_t keyForwardWord = UiKeyConfig::GetKey("forward_word");
   static wint_t keyBackwardKillWord = UiKeyConfig::GetKey("backward_kill_word");
   static wint_t keyKillWord = UiKeyConfig::GetKey("kill_word");
-  static wint_t keyClear = UiKeyConfig::GetKey("clear");
   static wint_t keyLinebreak = UiKeyConfig::GetKey("linebreak");
   static wint_t keyTab = UiKeyConfig::GetKey("tab");
 
@@ -820,11 +826,6 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
     StrUtil::DeleteToNextMatch(entryStr, entryPos, 0, L" \n");
     SetTyping(profileId, chatId, true);
   }
-  else if (p_Key == keyClear)
-  {
-    Clear(true /*p_AllowUndo*/);
-    SetTyping(profileId, chatId, true);
-  }
   else if (p_Key == keyLinebreak)
   {
     wint_t keyLF = 0xA;
@@ -865,6 +866,14 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
 
 void UiModel::Impl::SetVimInsertMode(bool p_Insert)
 {
+  if (p_Insert && !m_VimInsertMode)
+  {
+    BeginVimEdit();
+  }
+  else if (!p_Insert && m_VimInsertMode)
+  {
+    CommitAllVimEdits();
+  }
   m_VimInsertMode = p_Insert;
   m_VimInsertEscapeTimeMs = 0;
   m_VimCount = 0;
@@ -879,18 +888,66 @@ void UiModel::Impl::SetVimInsertMode(bool p_Insert)
   UpdateHelp();
 }
 
+void UiModel::Impl::BeginVimEdit()
+{
+  const std::string& profileId = m_CurrentChat.first;
+  const std::string& chatId = m_CurrentChat.second;
+  m_VimEditHistory.Begin(profileId, chatId, m_EntryStr[profileId][chatId], m_EntryPos[profileId][chatId]);
+}
+
+void UiModel::Impl::CommitVimEdit()
+{
+  const std::string& profileId = m_CurrentChat.first;
+  const std::string& chatId = m_CurrentChat.second;
+  m_VimEditHistory.Commit(profileId, chatId, m_EntryStr[profileId][chatId]);
+}
+
+void UiModel::Impl::CommitAllVimEdits()
+{
+  for (const auto& profile : m_EntryStr)
+  {
+    for (const auto& chat : profile.second)
+    {
+      m_VimEditHistory.Commit(profile.first, chat.first, chat.second);
+    }
+  }
+}
+
+void UiModel::Impl::ResetVimEdit()
+{
+  m_VimEditHistory.Reset(m_CurrentChat.first, m_CurrentChat.second);
+}
+
+void UiModel::Impl::UndoVimEdit()
+{
+  const std::string& profileId = m_CurrentChat.first;
+  const std::string& chatId = m_CurrentChat.second;
+  std::wstring& entryStr = m_EntryStr[profileId][chatId];
+  int& entryPos = m_EntryPos[profileId][chatId];
+
+  m_VimEditHistory.Commit(profileId, chatId, entryStr);
+  if (m_VimEditHistory.Undo(profileId, chatId, entryStr, entryPos))
+  {
+    entryPos = NumUtil::Bound(0, entryPos, (int)entryStr.size());
+    SetTyping(profileId, chatId, true);
+    UpdateEntry();
+  }
+}
+
+std::wstring UiModel::Impl::GetVimClipboardText()
+{
+  std::string text = StrUtil::Textize(Clipboard::GetText());
+  if (m_View->GetEmojiEnabled())
+  {
+    text = StrUtil::Emojize(text, true /*p_Pad*/);
+  }
+  SanitizeEntryStr(text);
+  return StrUtil::ToWString(text);
+}
+
 bool UiModel::Impl::VimIsMotionKey(wint_t p_Key)
 {
-  switch (p_Key)
-  {
-    case L'h': case L'l': case L'0': case L'^': case L'$':
-    case L'w': case L'W': case L'e': case L'E': case L'b': case L'B':
-    case L'(': case L')': case L'{': case L'}':
-    case L'G':
-      return true;
-    default:
-      return false;
-  }
+  return UiVimMotion::IsMotionKey(p_Key);
 }
 
 int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Count,
@@ -907,8 +964,8 @@ int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Co
 
   switch (p_Motion)
   {
-    case L'h': t = std::max(0, pos - reps); break;
-    case L'l': t = std::min(n, pos + reps); break;
+    case L'h': t = UiVimMotion::Left(s, pos, reps, EMOJI_PAD); break;
+    case L'l': t = UiVimMotion::Right(s, pos, reps, EMOJI_PAD); break;
     case L'0': t = VimLineStart(s, pos); break;
     case L'^': t = VimFirstNonBlank(s, pos); break;
     case L'$':
@@ -961,6 +1018,8 @@ int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Co
         t = VimParaBack(s, t);
       }
       break;
+    case L'j': t = UiVimMotion::LineDown(s, pos, reps, EMOJI_PAD); p_Linewise = true; break;
+    case L'k': t = UiVimMotion::LineUp(s, pos, reps, EMOJI_PAD); p_Linewise = true; break;
     case L'G': t = VimLineStart(s, n); p_Linewise = true; break;
     default: p_Valid = false; break;
   }
@@ -1000,14 +1059,22 @@ void UiModel::Impl::VimApplyOperator(wint_t p_Op, int p_From, int p_To, bool p_I
   if (hi <= lo) return;
 
   m_VimRegister = s.substr(lo, hi - lo);
-  Clipboard::SetText(StrUtil::ToString(m_VimRegister));
+  Clipboard::SetText(StrUtil::ToString(UiVimClipboardText(m_VimRegister, EMOJI_PAD)));
 
   if ((p_Op == L'd') || (p_Op == L'c'))
   {
+    BeginVimEdit();
     s.erase(lo, hi - lo);
     pos = lo;
     SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
-    if (p_Op == L'c') SetVimInsertMode(true);
+    if (p_Op == L'c')
+    {
+      SetVimInsertMode(true);
+    }
+    else
+    {
+      CommitVimEdit();
+    }
   }
   else if (p_Op == L'y')
   {
@@ -1094,10 +1161,14 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
   switch (lc.kind)
   {
     case L'x':
+      BeginVimEdit();
       for (int i = 0; i < count; ++i) EntryKeyHandler(UiKeyConfig::GetKey("delete"));
+      CommitVimEdit();
       break;
     case L'X':
+      BeginVimEdit();
       for (int i = 0; i < count; ++i) EntryKeyHandler(UiKeyConfig::GetKey("backspace"));
+      CommitVimEdit();
       break;
     case L'C':
     {
@@ -1121,6 +1192,7 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
       break;
     }
     case L'~':
+      BeginVimEdit();
       for (int i = 0; i < count; ++i)
       {
         if (pos >= (int)s.size()) break;
@@ -1131,42 +1203,53 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
       }
       UpdateEntry();
+      CommitVimEdit();
       break;
     case L'r':
       if ((pos < n) && (lc.replaceChar != 0))
       {
+        BeginVimEdit();
         int rep = std::min(count, n - pos);
         for (int i = 0; i < rep; ++i) s[pos + i] = (wchar_t)lc.replaceChar;
         pos = pos + rep - 1;
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
         UpdateEntry();
+        CommitVimEdit();
       }
       break;
     case L'p':
       {
-        std::wstring clip = StrUtil::ToWString(Clipboard::GetText());
+        std::wstring clip = GetVimClipboardText();
         if (!clip.empty()) m_VimRegister = clip;
         if (!m_VimRegister.empty())
+        {
+          BeginVimEdit();
           for (int i = 0; i < count; ++i)
           {
             int ins = std::min((int)s.size(), pos + 1);
             s.insert(ins, m_VimRegister);
             pos = ins + (int)m_VimRegister.size() - 1;
           }
+          CommitVimEdit();
+        }
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
         UpdateEntry();
         break;
       }
     case L'P':
       {
-        std::wstring clip = StrUtil::ToWString(Clipboard::GetText());
+        std::wstring clip = GetVimClipboardText();
         if (!clip.empty()) m_VimRegister = clip;
         if (!m_VimRegister.empty())
+        {
+          BeginVimEdit();
           for (int i = 0; i < count; ++i)
           {
             s.insert(pos, m_VimRegister);
             pos = pos + (int)m_VimRegister.size() - 1;
           }
+          CommitVimEdit();
+        }
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
         UpdateEntry();
         break;
@@ -1335,12 +1418,14 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     if ((p_Key == L'\r') || (p_Key == L'\n')) p_Key = L'\n';
     if ((entryPos < n) && (p_Key >= 32 || p_Key == L'\n' || p_Key == L'\t'))
     {
+      BeginVimEdit();
       int rep = std::min(count, n - entryPos);
       for (int i = 0; i < rep; ++i) entryStr[entryPos + i] = (wchar_t)p_Key;
       entryPos = entryPos + rep - 1;
       SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
       UpdateEntry();
       m_VimLast = VimLastChange{L'r', count, p_Key, 0, 0, false, 0, 0};
+      CommitVimEdit();
     }
     return;
   }
@@ -1355,6 +1440,15 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     m_VimPendingKey = 0;
     m_VimCount = 0;
     if (op == 0 && !wasVisual) return;
+    if (wasVisual && (op == 0) && !around && (p_Key == L'g'))
+    {
+      const UiVimSelectionRange range = UiVimWholeBufferRange(entryStr);
+      m_VimVisualAnchor = range.first;
+      entryPos = range.last;
+      m_View->SetStatusDirty(true);
+      UpdateEntry();
+      return;
+    }
     int lo = -1, hi = -1; bool ok = false;
     switch (p_Key)
     {
@@ -1482,17 +1576,6 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     for (int i = 0; i < count; ++i)
     {
       EntryKeyHandler(p_Key);
-    }
-    return;
-  }
-
-  if (!m_VimVisual && ((p_Key == L'j') || (p_Key == L'k')))
-  {
-    m_VimPendingKey = 0;
-    m_VimCount = 0;
-    for (int i = 0; i < count; ++i)
-    {
-      (p_Key == L'j') ? OnKeyNextChat() : OnKeyPrevChat();
     }
     return;
   }
@@ -1645,18 +1728,22 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       }
       break;
     case L'x':
+      BeginVimEdit();
       for (int i = 0; i < count; ++i)
       {
         EntryKeyHandler(UiKeyConfig::GetKey("delete"));
       }
       m_VimLast = VimLastChange{L'x', count, 0, 0, 0, false, 0, 0};
+      CommitVimEdit();
       break;
     case L'X':
+      BeginVimEdit();
       for (int i = 0; i < count; ++i)
       {
         EntryKeyHandler(UiKeyConfig::GetKey("backspace"));
       }
       m_VimLast = VimLastChange{L'X', count, 0, 0, 0, false, 0, 0};
+      CommitVimEdit();
       break;
     case L'.': // repeat last change
       VimRepeatLast(count > 1 ? count : 0);
@@ -1686,6 +1773,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         break;
       }
     case L'~': // toggle case under cursor, advance count chars
+      BeginVimEdit();
       for (int i = 0; i < count; ++i)
       {
         if (entryPos >= (int)entryStr.size()) break;
@@ -1697,32 +1785,37 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       }
       UpdateEntry();
       m_VimLast = VimLastChange{L'~', count, 0, 0, 0, false, 0, 0};
+      CommitVimEdit();
       break;
     case L'p': // paste register after cursor
       {
-        std::wstring clip = StrUtil::ToWString(Clipboard::GetText());
+        std::wstring clip = GetVimClipboardText();
         if (!clip.empty()) m_VimRegister = clip;
         if (!m_VimRegister.empty())
         {
+          BeginVimEdit();
           int ins = std::min(n, entryPos + 1);
           entryStr.insert(ins, m_VimRegister);
           entryPos = ins + (int)m_VimRegister.size() - 1;
           SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
           UpdateEntry();
+          CommitVimEdit();
         }
         m_VimLast = VimLastChange{L'p', count, 0, 0, 0, false, 0, 0};
         break;
       }
     case L'P': // paste register before cursor
       {
-        std::wstring clip = StrUtil::ToWString(Clipboard::GetText());
+        std::wstring clip = GetVimClipboardText();
         if (!clip.empty()) m_VimRegister = clip;
         if (!m_VimRegister.empty())
         {
+          BeginVimEdit();
           entryStr.insert(entryPos, m_VimRegister);
           entryPos = entryPos + (int)m_VimRegister.size() - 1;
           SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
           UpdateEntry();
+          CommitVimEdit();
         }
         m_VimLast = VimLastChange{L'P', count, 0, 0, 0, false, 0, 0};
         break;
@@ -1748,21 +1841,25 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       UpdateEntry();
       break;
     case L'a':
+      BeginVimEdit();
       entryPos = std::min(n, entryPos + 1);
       SetVimInsertMode(true);
       UpdateEntry();
       break;
     case L'A':
+      BeginVimEdit();
       entryPos = VimLineEnd(entryStr, entryPos);
       SetVimInsertMode(true);
       UpdateEntry();
       break;
     case L'I':
+      BeginVimEdit();
       entryPos = VimFirstNonBlank(entryStr, entryPos);
       SetVimInsertMode(true);
       UpdateEntry();
       break;
     case L'o': // open line below + insert
+      BeginVimEdit();
       entryPos = VimLineEnd(entryStr, entryPos);
       entryStr.insert(entryPos, 1, L'\n');
       entryPos += 1;
@@ -1771,6 +1868,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       UpdateEntry();
       break;
     case L'O': // open line above + insert
+      BeginVimEdit();
       entryPos = VimLineStart(entryStr, entryPos);
       entryStr.insert(entryPos, 1, L'\n');
       SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
@@ -1779,6 +1877,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       break;
     case L's': // substitute char(s): delete count chars under cursor + insert
       {
+        BeginVimEdit();
         int del = std::min(count, n - entryPos);
         if (del > 0)
         {
@@ -1792,6 +1891,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       }
     case L'S': // substitute line: clear current line content + insert (like cc)
       {
+        BeginVimEdit();
         int ls = VimLineStart(entryStr, entryPos);
         int le = VimLineEnd(entryStr, entryPos);
         if (le > ls)
@@ -1805,6 +1905,9 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         UpdateEntry();
         break;
       }
+    case L'u':
+      if (!m_VimVisual) UndoVimEdit();
+      break;
     default:
       break;
   }
@@ -2706,6 +2809,7 @@ void UiModel::Impl::TransferFile(const std::vector<std::string>& p_FilePaths)
 
           sendMessageRequest->chatMessage.text = EntryStrToSendStr(entryStr);
 
+          ResetVimEdit();
           entryStr.clear();
           entryPos = 0;
 
@@ -2739,6 +2843,7 @@ void UiModel::Impl::InsertEmoji(const std::wstring& p_Emoji)
   int& entryPos = m_EntryPos[profileId][chatId];
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
 
+  if (m_VimMode) BeginVimEdit();
   entryStr.insert(entryPos, p_Emoji);
   entryPos += p_Emoji.size();
 
@@ -2748,6 +2853,7 @@ void UiModel::Impl::InsertEmoji(const std::wstring& p_Emoji)
     entryPos += 1;
   }
 
+  if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
 
@@ -2761,9 +2867,11 @@ void UiModel::Impl::InsertText(const std::wstring& p_Text)
   int& entryPos = m_EntryPos[profileId][chatId];
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
 
+  if (m_VimMode) BeginVimEdit();
   entryStr.insert(entryPos, p_Text);
   entryPos += p_Text.size();
 
+  if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
 
@@ -3549,6 +3657,11 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         {
           m_EntryStr[profileId][newChatId] = m_EntryStr[profileId][chatId];
           m_EntryPos[profileId][newChatId] = m_EntryPos[profileId][chatId];
+          m_VimEditHistory.Move(profileId, chatId, newChatId);
+        }
+        else
+        {
+          m_VimEditHistory.Reset(profileId, chatId);
         }
 
         m_EntryStr[profileId].erase(chatId);
@@ -4907,9 +5020,11 @@ void UiModel::Impl::Cut()
     std::string text = StrUtil::ToString(entryStr);
     Clipboard::SetText(text);
 
+    if (m_VimMode) BeginVimEdit();
     entryStr.clear();
     entryPos = 0;
 
+    if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
     SetTyping(profileId, chatId, true);
     UpdateEntry();
   }
@@ -4953,45 +5068,25 @@ void UiModel::Impl::Paste()
 
   SanitizeEntryStr(text);
   std::wstring wtext = StrUtil::ToWString(text);
+  if (m_VimMode) BeginVimEdit();
   entryStr.insert(entryPos, wtext);
   entryPos += wtext.size();
 
+  if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
 }
 
-void UiModel::Impl::Clear(bool p_AllowUndo)
+void UiModel::Impl::Clear()
 {
   std::string profileId = m_CurrentChat.first;
   std::string chatId = m_CurrentChat.second;
   int& entryPos = m_EntryPos[profileId][chatId];
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
 
-  static const bool undoClearInputEnabled = (UiConfig::GetNum("undo_clear_input") == 1);
-  if (undoClearInputEnabled && p_AllowUndo)
-  {
-    if (entryStr.empty())
-    {
-      if (!m_EntryStrCleared[profileId][chatId].empty())
-      {
-        entryStr = m_EntryStrCleared[profileId][chatId];
-        entryPos = m_EntryPosCleared[profileId][chatId];
-        m_EntryStrCleared[profileId][chatId].clear();
-      }
-    }
-    else
-    {
-      m_EntryStrCleared[profileId][chatId] = entryStr;
-      m_EntryPosCleared[profileId][chatId] = entryPos;
-      entryStr.clear();
-      entryPos = 0;
-    }
-  }
-  else
-  {
-    entryStr.clear();
-    entryPos = 0;
-  }
+  ResetVimEdit();
+  entryStr.clear();
+  entryPos = 0;
 
   UpdateEntry();
 }
@@ -5050,7 +5145,7 @@ bool UiModel::Impl::PreEditMsg(std::string& p_ProfileId, std::string& p_ChatId, 
 }
 
 void UiModel::Impl::StartEditMsg(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                 const std::string& p_MsgId)
+                                  const std::string& p_MsgId)
 {
   AnyUserKeyInput();
 
@@ -5067,6 +5162,7 @@ void UiModel::Impl::StartEditMsg(const std::string& p_ProfileId, const std::stri
   int& entryPos = m_EntryPos[p_ProfileId][p_ChatId];
   std::wstring& entryStr = m_EntryStr[p_ProfileId][p_ChatId];
 
+  m_VimEditHistory.Reset(p_ProfileId, p_ChatId);
   std::wstring wtext = StrUtil::ToWString(text);
   entryStr = wtext;
   entryPos = wtext.size();
@@ -5110,20 +5206,18 @@ void UiModel::Impl::SaveEditMessage()
 
   SetEditMessageActive(false);
 
-  Clear(false /*p_AllowUndo*/);
+  Clear();
 }
 
 void UiModel::Impl::OnKeyCancel()
 {
   AnyUserKeyInput();
-  bool editMessageActive = GetEditMessageActive();
-  bool allowUndo = !editMessageActive;
-  if (editMessageActive)
+  if (GetEditMessageActive())
   {
     SetEditMessageActive(false);
   }
 
-  Clear(allowUndo);
+  Clear();
 }
 
 std::string UiModel::Impl::EntryStrToSendStr(const std::wstring& p_EntryStr)
@@ -5227,8 +5321,10 @@ void UiModel::Impl::CallExternalEdit(const std::string& p_EditorCmd)
       str = str.substr(0, str.length() - 1);
     }
 
+    if (m_VimMode) BeginVimEdit();
     entryStr = StrUtil::ToWString(str);
     entryPos = (int)entryStr.size();
+    if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
   }
   else
   {
@@ -5388,6 +5484,7 @@ void UiModel::Impl::EntryConvertEmojiEnabled()
 
   if (!entryStr.empty())
   {
+    ResetVimEdit();
     if (!emojiEnabled)
     {
       std::wstring wstr = entryStr;
@@ -5898,8 +5995,10 @@ bool UiModel::Impl::AutoCompose()
       str = StrUtil::Textize(str);
     }
 
+    if (m_VimMode) BeginVimEdit();
     entryStr = StrUtil::ToWString(str);
     entryPos = (int)entryStr.size();
+    if (m_VimMode && !m_VimInsertMode) CommitVimEdit();
   }
 
   FileUtil::RmFile(tempPath);

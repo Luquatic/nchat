@@ -17,6 +17,7 @@
 #include "apputil.h"
 #include "owned_mutex.h"
 #include "protocol.h"
+#include "uivimedit.h"
 
 class UiView;
 
@@ -61,6 +62,12 @@ private:
     void VimHistoryDown();
     void VimHistoryUp();
     void VimRepeatLast(int p_Count);
+    void BeginVimEdit();
+    void CommitVimEdit();
+    void CommitAllVimEdits();
+    void ResetVimEdit();
+    void UndoVimEdit();
+    std::wstring GetVimClipboardText();
     void SetTyping(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsTyping);
 
     void OnKeyNextChat();
@@ -239,7 +246,7 @@ private:
     void DesktopNotify(const std::string& p_Name, const std::string& p_Text);
     void SetHistoryInteraction(bool p_HistoryInteraction);
     std::string GetSelectedMessageText();
-    void Clear(bool p_AllowUndo);
+    void Clear();
     void SaveEditMessage();
     std::string EntryStrToSendStr(const std::wstring& p_EntryStr);
     void CallExternalEdit(const std::string& p_EditorCmd);
@@ -293,9 +300,6 @@ private:
     std::unordered_map<std::string, std::unordered_map<std::string, std::wstring>> m_EntryStr;
     std::unordered_map<std::string, std::unordered_map<std::string, int>> m_EntryPos;
 
-    std::unordered_map<std::string, std::unordered_map<std::string, std::wstring>> m_EntryStrCleared;
-    std::unordered_map<std::string, std::unordered_map<std::string, int>> m_EntryPosCleared;
-
     std::unordered_map<std::string, std::unordered_map<std::string, std::set<std::string>>> m_UsersTyping;
     std::unordered_map<std::string, std::unordered_map<std::string, bool>> m_UserOnline;
     std::unordered_map<std::string, std::unordered_map<std::string, int64_t>> m_UserTimeSeen;
@@ -339,6 +343,7 @@ private:
     std::wstring m_VimRegister;    // yank/delete register for p/P
     wint_t m_VimLastFindKey = 0;   // for ; and ,
     wint_t m_VimLastFindChar = 0;
+    UiVimEditHistory m_VimEditHistory;
     // Last-change record for '.' repeat (normal-mode mutations only — never c/s/i/a/o etc.)
     struct VimLastChange
     {

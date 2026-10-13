@@ -187,8 +187,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
 {
   const std::map<std::string, std::string> defaultConfig =
   {
-    { "cancel", "KEY_CTRLC" },
-    { "clear", "KEY_CTRLC" },
+    { "cancel", "KEY_NONE" },
     { "quit", "KEY_CTRLQ" },
     { "left", "KEY_LEFT" },
     { "right", "KEY_RIGHT" },
@@ -268,6 +267,14 @@ void UiKeyConfig::Init(bool p_MapKeys)
   if (m_Config.Get("goto_chat") == "KEY_CTRLN")
   {
     m_Config.Set("goto_chat", "/");
+  }
+  if (m_Config.Get("cancel") == "KEY_CTRLC")
+  {
+    m_Config.Set("cancel", "KEY_NONE");
+  }
+  if (m_Config.Exist("clear"))
+  {
+    m_Config.Delete("clear");
   }
 
   DetectConflicts();

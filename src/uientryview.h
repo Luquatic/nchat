@@ -15,8 +15,10 @@ public:
   UiEntryView(const UiViewParams& p_Params);
 
   virtual void Draw();
+  void SetSoftwareCursor(bool p_Enabled);
 
 private:
   int m_CursX = 0;
   int m_CursY = 0;
+  bool m_SoftwareCursor = false;
 };

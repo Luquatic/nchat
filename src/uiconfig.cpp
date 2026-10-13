@@ -83,7 +83,6 @@ void UiConfig::Init()
     { "top_show_version", "0" },
     { "transfer_send_caption", "1" },
     { "typing_status_share", "1" },
-    { "undo_clear_input", "1" },
     { "unread_indicator", "*" },
     { "vim_insert_escape", "jk" },
     { "vim_insert_escape_timeout_ms", "250" },
@@ -92,6 +91,10 @@ void UiConfig::Init()
 
   const std::string configPath(FileUtil::GetApplicationDir() + std::string("/ui.conf"));
   m_Config = Config(configPath, defaultConfig);
+  if (m_Config.Exist("undo_clear_input"))
+  {
+    m_Config.Delete("undo_clear_input");
+  }
 }
 
 void UiConfig::Cleanup()

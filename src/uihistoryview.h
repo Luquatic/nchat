@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "uimediacursor.h"
 #include "uiviewbase.h"
 
 class UiHistoryView : public UiViewBase
@@ -21,6 +22,7 @@ public:
   virtual void Draw();
   void SuspendMedia();
   void ResumeMedia();
+  bool HasActiveMedia() const;
   int GetHistoryShowCount();
 
 private:
@@ -62,4 +64,5 @@ private:
   std::unordered_map<std::string, ImageData> m_ImageData;
   std::unordered_map<std::string, VideoData> m_VideoData;
   std::unordered_map<std::string, VideoProcess> m_VideoProcesses;
+  UiMediaCursor m_MediaCursor;
 };
