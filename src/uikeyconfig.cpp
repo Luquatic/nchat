@@ -250,7 +250,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "select_contact", "\\33\\156" }, // alt/opt-n
     { "forward_msg", "\\33\\162" }, // alt/opt-r
     { "goto_chat", "/" },
-    { "other_commands_help", "\\33\\133\\64\\66\\73\\65\\165" }, // ctrl+.
+    { "other_commands_help", "KEY_CTRL]" },
     { "decrease_list_width", "\\33\\54" }, // alt/opt-,
     { "increase_list_width", "\\33\\56" }, // alt/opt-.
     { "terminal_focus_in", "KEY_FOCUS_IN" },
@@ -271,6 +271,10 @@ void UiKeyConfig::Init(bool p_MapKeys)
   if (m_Config.Get("cancel") == "KEY_CTRLC")
   {
     m_Config.Set("cancel", "KEY_NONE");
+  }
+  if (m_Config.Get("other_commands_help") == "\\33\\133\\64\\66\\73\\65\\165")
+  {
+    m_Config.Set("other_commands_help", "KEY_CTRL]");
   }
   if (m_Config.Exist("clear"))
   {

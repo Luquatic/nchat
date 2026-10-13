@@ -966,7 +966,7 @@ This configuration file holds user interface key bindings. Default content:
     open=KEY_CTRLO
     open_link=KEY_CTRLW
     open_msg=\33\167
-    other_commands_help=\33\133\64\66\73\65\165
+    other_commands_help=KEY_CTRL]
     paste=\33\166
     pin=\33\160
     prev_chat=KEY_BTAB

@@ -154,8 +154,6 @@ void UiHelpView::Draw()
   {
     std::vector<std::wstring> helpItems;
     AppendHelpItem("send_msg", "Send", helpItems);
-    const std::wstring vimInsertEscape = StrUtil::ToWString(UiConfig::GetStr("vim_insert_escape"));
-    helpItems.push_back((vimInsertEscape.size() == 2) ? vimInsertEscape + L" Normal" : L"Esc Normal");
     helpItems.push_back(L"Up/Down Messages");
     AppendHelpItem("react", "React", helpItems);
     AppendHelpItem("transfer", "SendMedia", helpItems);
@@ -452,15 +450,10 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
   if (p_Func == "abc") return "abc";
 
   const std::string keyName = UiKeyConfig::GetStr(p_Func);
-  if ((keyName.size() == 9) && (keyName >= "KEY_CTRLA") && (keyName <= "KEY_CTRLZ"))
+  if ((keyName.size() == 9) && (keyName.substr(0, 8) == "KEY_CTRL"))
   {
     static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");
     return helpPrefixCtrl + keyName.substr(8, 1);
-  }
-  else if (keyName == "\\33\\133\\64\\66\\73\\65\\165")
-  {
-    static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");
-    return helpPrefixCtrl + ".";
   }
   else if (std::count(keyName.begin(), keyName.end(), '\\') == 2)
   {
