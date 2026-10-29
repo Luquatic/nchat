@@ -219,7 +219,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "backward_kill_word", "\\33\\177" }, // alt/opt-backspace
     { "cut", "\\33\\170" }, // alt/opt-x
     { "copy", "\\33\\143" }, // alt/opt-c
-    { "paste", "\\33\\166" }, // alt/opt-v
+    { "paste", "KEY_CTRLV" },
     { "ext_call", "\\33\\164" }, // alt/opt-t
     { "ext_edit", "\\33\\145" }, // alt/opt-e
     { "react", "\\33\\163" }, // alt/opt-s

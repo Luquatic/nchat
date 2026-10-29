@@ -587,7 +587,9 @@ or a chat.
 ### confirm_send_pasted_image
 
 Specifies whether to prompt the user for confirmation when pasting an image
-to a chat.
+to a chat using nchat's `paste` shortcut. Images pasted through
+[terminal paste events](doc/CLIPBOARD.md#terminal-paste-events-kitty) are sent
+immediately.
 
 ### desktop_notify_active_current
 
@@ -967,7 +969,7 @@ This configuration file holds user interface key bindings. Default content:
     open_link=KEY_CTRLW
     open_msg=\33\167
     other_commands_help=KEY_CTRL]
-    paste=\33\166
+    paste=KEY_CTRLV
     pin=\33\160
     prev_chat=KEY_BTAB
     prev_page=KEY_PPAGE

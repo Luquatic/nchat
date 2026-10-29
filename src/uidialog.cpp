@@ -9,6 +9,7 @@
 
 #include "strutil.h"
 #include "uicolorconfig.h"
+#include "uikeyinput.h"
 #include "uimodel.h"
 #include "uiview.h"
 
@@ -18,12 +19,14 @@ UiDialog::UiDialog(const UiDialogParams& p_Params)
   , m_WReq(p_Params.wReq)
   , m_HReq(p_Params.hReq)
 {
+  UiKeyInput::CancelPastes();
   Init();
   curs_set(0);
 }
 
 UiDialog::~UiDialog()
 {
+  UiKeyInput::CancelPastes();
   Cleanup();
   curs_set(1);
 }

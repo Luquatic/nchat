@@ -178,7 +178,14 @@ public:
                     const std::string& p_ProfileId, const std::string& p_ChatId,
                     wchar_t p_Character)
   {
-    m_Query.push_back(p_Character);
+    AppendFilter(p_Items, p_ProfileId, p_ChatId, std::wstring(1, p_Character));
+  }
+
+  void AppendFilter(const std::vector<UiChatListItem>& p_Items,
+                    const std::string& p_ProfileId, const std::string& p_ChatId,
+                    const std::wstring& p_Text)
+  {
+    m_Query += p_Text;
     Reconcile(p_Items, p_ProfileId, p_ChatId);
   }
 

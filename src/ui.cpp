@@ -23,6 +23,7 @@
 #include "uicontroller.h"
 #include "uikeyconfig.h"
 #include "uikeydump.h"
+#include "uikeyinput.h"
 #include "uimodel.h"
 
 Ui::Ui()
@@ -62,6 +63,7 @@ void Ui::Init()
   timeout(0);
   EmojiList::Init();
   UiKeyConfig::Init(true);
+  UiKeyInput::Init();
   UiColorConfig::Init();
   m_Model->Init();
   m_Controller->Init();
@@ -69,6 +71,7 @@ void Ui::Init()
 
 void Ui::Cleanup()
 {
+  UiKeyInput::SetPasteEvents(false);
   m_Controller->Cleanup();
   m_Model->Cleanup();
   UiColorConfig::Cleanup();

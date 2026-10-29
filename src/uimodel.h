@@ -209,6 +209,7 @@ private:
     void Cut();
     void Copy();
     void Paste();
+    void PasteText(const std::string& p_Text);
     void OnKeyCancel();
     bool PreEditMsg(std::string& p_ProfileId, std::string& p_ChatId, std::string& p_MsgId,
                     std::string& p_MsgDialogText);
@@ -504,6 +505,9 @@ private:
   void OnKeyCut();
   void OnKeyCopy();
   void OnKeyPaste();
+  void OnTerminalPaste();
+  void SendPastedImage(const std::string& p_Path, uint64_t p_PasteContext = 0);
+  static std::string PastedImagePath(const std::string& p_Extension);
 
 private:
   Impl m_Impl;

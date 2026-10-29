@@ -127,6 +127,17 @@ static void TestNavigationFilterTransitions()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "bob");
 }
 
+static void TestNavigationAppendsPastedFilter()
+{
+  const std::vector<UiChatListItem> items = { Item("alice", "Alice"), Item("bob", "Bob") };
+  UiChatNavigation navigation;
+  navigation.Focus(items, "profile", "alice");
+  navigation.BeginFilter();
+  navigation.AppendFilter(items, "profile", "alice", L"bo");
+  unittest::ExpectEqual(std::wstring, navigation.GetQuery(), L"bo");
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "bob");
+}
+
 static void TestNavigationRetainsCandidateAcrossReorder()
 {
   const std::vector<UiChatListItem> items = {
@@ -248,6 +259,7 @@ int main()
     TestEmptyQueryPreservesInputOrder();
     TestNavigationMovesAndClamps();
     TestNavigationFilterTransitions();
+    TestNavigationAppendsPastedFilter();
     TestNavigationRetainsCandidateAcrossReorder();
     TestNavigationFallsBackWhenCandidateDisappears();
     TestNavigationHandlesNoMatches();

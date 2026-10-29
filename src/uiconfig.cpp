@@ -84,7 +84,7 @@ void UiConfig::Init()
     { "transfer_send_caption", "1" },
     { "typing_status_share", "1" },
     { "unread_indicator", "*" },
-    { "vim_insert_escape", "jk" },
+    { "vim_insert_escape", "jj" },
     { "vim_insert_escape_timeout_ms", "250" },
     { "vim_mode", "1" },
   };

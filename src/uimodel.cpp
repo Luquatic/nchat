@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cwctype>
+#include <fstream>
 
 #include <ncurses.h>
 #include <sys/ioctl.h>
@@ -473,6 +474,7 @@ void UiModel::Impl::TerminalControlPause()
   m_TermLines = LINES;
   m_TermCols = COLS;
   m_View->SuspendMedia();
+  UiKeyInput::SetPasteEvents(false);
   printf("\033[?1004l"); // disable terminal focus in/out event
   fflush(stdout);
   endwin();
@@ -487,7 +489,9 @@ void UiModel::Impl::TerminalControlResume()
   while (UiKeyInput::GetWch(&key) != ERR)
   {
     // Discard any remaining input
+    if (UiKeyInput::IsPasteKey(key)) UiKeyInput::TakePaste();
   }
+  UiKeyInput::SetPasteEvents(true);
 
   // check if terminal was resized while controlled by external program
   struct winsize ws;
@@ -532,6 +536,7 @@ void UiModel::Impl::OnKeyToggleList()
   AnyUserKeyInput();
   if (m_ChatNavigation.IsFocused())
   {
+    UiKeyInput::CancelPastes();
     m_ChatNavigation.Cancel();
     m_ChatNavigationPendingG = false;
   }
@@ -987,6 +992,7 @@ void UiModel::Impl::FocusChatNavigation()
   ReinitView();
   if (!m_View->IsListVisible()) return;
 
+  UiKeyInput::CancelPastes();
   ResetVimPendingCommand();
   const std::vector<UiChatListItem> items = GetChatListItems();
   m_ChatNavigation.Focus(items, m_CurrentChat.first, m_CurrentChat.second);
@@ -1005,6 +1011,7 @@ bool UiModel::Impl::CanFocusChatNavigation() const
 
 void UiModel::Impl::CancelChatNavigation()
 {
+  if (m_ChatNavigation.IsFocused()) UiKeyInput::CancelPastes();
   m_ChatNavigation.Cancel();
   m_ChatNavigationPendingG = false;
   UpdateList(false);
@@ -1046,6 +1053,7 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
     if (m_ChatNavigation.HasCandidate())
     {
       const UiChatListItem candidate = m_ChatNavigation.GetCandidate();
+      UiKeyInput::CancelPastes();
       m_ChatNavigation.Cancel();
       m_ChatNavigationPendingG = false;
       GotoChat(std::make_pair(candidate.profileId, candidate.chatId));
@@ -1102,6 +1110,7 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
   }
 
   m_ChatNavigationPendingG = false;
+  if (!m_ChatNavigation.IsFocused()) UiKeyInput::CancelPastes();
   UpdateList(false);
   UpdateHelp();
   UpdateEntry();
@@ -4496,6 +4505,7 @@ std::string UiModel::Impl::GetChatStatus(const std::string& p_ProfileId, const s
 
 void UiModel::Impl::OnCurrentChatChanged()
 {
+  UiKeyInput::CancelPastes();
   LOG_TRACE("current chat %s %s", m_CurrentChat.first.c_str(), m_CurrentChat.second.c_str());
   SetHistoryInteraction(false);
   UpdateList();
@@ -4891,6 +4901,7 @@ bool UiModel::Impl::GetEditMessageActive()
 
 void UiModel::Impl::SetEditMessageActive(bool p_EditMessageActive)
 {
+  if (m_EditMessageActive != p_EditMessageActive) UiKeyInput::CancelPastes();
   m_EditMessageActive = p_EditMessageActive;
   if (!m_EditMessageActive)
   {
@@ -4941,6 +4952,7 @@ bool UiModel::Impl::SetCurrentChatIndexIfNotSet()
 {
   if ((m_CurrentChatIndex >= 0) || (m_ChatVec.empty())) return false;
 
+  UiKeyInput::CancelPastes();
   m_CurrentChatIndex = 0;
   m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
 
@@ -5230,14 +5242,37 @@ void UiModel::Impl::Copy()
 
 void UiModel::Impl::Paste()
 {
+  PasteText(Clipboard::GetText());
+}
+
+void UiModel::Impl::PasteText(const std::string& p_Text)
+{
   AnyUserKeyInput();
+
+  if (m_ChatNavigation.IsFocused())
+  {
+    if (m_ChatNavigation.IsFiltering())
+    {
+      const auto items = GetChatListItems();
+      std::wstring text;
+      for (wchar_t ch : StrUtil::ToWString(p_Text))
+      {
+        if (StrUtil::IsValidTextKey(ch)) text += ch;
+      }
+      m_ChatNavigation.AppendFilter(items, m_CurrentChat.first, m_CurrentChat.second, text);
+      UpdateList(false);
+      UpdateHelp();
+      UpdateEntry();
+    }
+    return;
+  }
 
   std::string profileId = m_CurrentChat.first;
   std::string chatId = m_CurrentChat.second;
   int& entryPos = m_EntryPos[profileId][chatId];
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
 
-  std::string text = Clipboard::GetText();
+  std::string text = p_Text;
   text = StrUtil::Textize(text);
   if (m_View->GetEmojiEnabled())
   {
@@ -5721,6 +5756,7 @@ void UiModel::Impl::HandleProtocolUiControlStart()
 {
   LOG_TRACE("handle protocol ui control start");
   m_View->SuspendMedia();
+  UiKeyInput::SetPasteEvents(false);
   endwin();
 }
 
@@ -5733,7 +5769,9 @@ void UiModel::Impl::HandleProtocolUiControlEnd()
   while (UiKeyInput::GetWch(&key) != ERR)
   {
     // Discard any remaining input
+    if (UiKeyInput::IsPasteKey(key)) UiKeyInput::TakePaste();
   }
+  UiKeyInput::SetPasteEvents(true);
   m_View->ResumeMedia();
 }
 
@@ -5797,6 +5835,9 @@ void UiModel::Impl::SetReact(const std::string& p_ProfileId, const std::string& 
     UpdateHistory();
   }
 
+  ResetMessageOffset();
+  SetHistoryInteraction(true);
+  SetSelectMessageActive(false);
   ReinitView();
 }
 
@@ -6328,6 +6369,12 @@ void UiModel::Draw()
 
 void UiModel::KeyHandler(wint_t p_Key)
 {
+  if (UiKeyInput::IsPasteKey(p_Key))
+  {
+    OnTerminalPaste();
+    return;
+  }
+
   static wint_t keyPrevPage = UiKeyConfig::GetKey("prev_page");
   static wint_t keyNextPage = UiKeyConfig::GetKey("next_page");
   static wint_t keyEnd = UiKeyConfig::GetKey("end");
@@ -7668,30 +7715,80 @@ void UiModel::OnKeyPaste()
       }
     }
 
-    static int index = 0;
-    ++index;
-    const std::string tempPath = FileUtil::GetTempDir() + "/clipboard-" + std::to_string(index) + ".png";
+    const std::string tempPath = PastedImagePath(".png");
     if (!Clipboard::GetImage(tempPath))
     {
       MessageDialog("Warning", "Failed getting clipboard image.", 0.7, 5);
       return;
     }
 
-    const std::vector<std::string> tempPaths = { tempPath };
-
-    {
-      std::unique_lock<owned_mutex> lock(m_ModelMutex);
-      GetImpl().TransferFile(tempPaths);
-    }
-
-    // Delete temp clipboard images after some time, allowing for it to be sent async
-    FileUtil::RmFilesByAge(FileUtil::GetTempDir(), "clipboard-*.png", 60);
+    SendPastedImage(tempPath);
   }
   else
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().Paste();
   }
+}
+
+void UiModel::OnTerminalPaste()
+{
+  const UiTerminalPaste::Paste paste = UiKeyInput::TakePaste();
+  if (!paste.error.empty())
+  {
+    MessageDialog("Warning", paste.error, 0.7, 5);
+    return;
+  }
+
+  const std::string extension = UiTerminalPaste::ImageExtension(paste.mime);
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    if (paste.context != UiKeyInput::GetPasteContext()) return;
+    if (GetImpl().GetChatNavigationFocused())
+    {
+      if (extension.empty()) GetImpl().PasteText(paste.data);
+      return;
+    }
+    const auto& chat = GetImpl().GetCurrentChat();
+    if (chat.first.empty() || chat.second.empty()) return;
+    if (extension.empty())
+    {
+      GetImpl().PasteText(paste.data);
+      return;
+    }
+    if (GetImpl().GetEditMessageActive() || paste.data.empty()) return;
+  }
+
+  const std::string path = PastedImagePath(extension);
+  std::ofstream image(path, std::ios::binary);
+  image.write(paste.data.data(), paste.data.size());
+  image.close();
+  if (!image)
+  {
+    FileUtil::RmFile(path);
+    MessageDialog("Warning", "Failed saving pasted image.", 0.7, 5);
+    return;
+  }
+
+  SendPastedImage(path, paste.context);
+}
+
+std::string UiModel::PastedImagePath(const std::string& p_Extension)
+{
+  static unsigned index = 0;
+  return FileUtil::GetTempDir() + "/clipboard-" + std::to_string(++index) + p_Extension;
+}
+
+void UiModel::SendPastedImage(const std::string& p_Path, uint64_t p_PasteContext)
+{
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    if (p_PasteContext && (p_PasteContext != UiKeyInput::GetPasteContext())) return;
+    GetImpl().TransferFile({ p_Path });
+  }
+
+  // Allow the asynchronous protocol adapter time to read the file.
+  FileUtil::RmFilesByAge(FileUtil::GetTempDir(), "clipboard-*", 60);
 }
 
 bool UiModel::IsAttachmentDownloaded(const FileInfo& p_FileInfo)

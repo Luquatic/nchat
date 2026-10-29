@@ -8,9 +8,23 @@
 #pragma once
 
 #include <ncurses.h>
+#include <atomic>
+
+#include "uiterminalpaste.h"
 
 class UiKeyInput
 {
 public:
+  static void Init();
+  static void SetPasteEvents(bool p_Enabled);
+  static bool IsPasteKey(wint_t p_Key);
+  static UiTerminalPaste::Paste TakePaste();
+  static void CancelPastes();
+  static uint64_t GetPasteContext();
   static int GetWch(wint_t* p_Wch);
+
+private:
+  static wint_t m_PasteKey;
+  static UiTerminalPaste m_Paste;
+  static std::atomic<uint64_t> m_PasteContext;
 };

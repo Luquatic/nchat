@@ -13,6 +13,7 @@
 #include "uicolorconfig.h"
 #include "uicontroller.h"
 #include "uikeyconfig.h"
+#include "uikeyinput.h"
 #include "uimodel.h"
 #include "uiview.h"
 
@@ -49,6 +50,20 @@ bool UiTextInputDialog::Run()
 
 void UiTextInputDialog::KeyHandler(wint_t p_Key)
 {
+  if (UiKeyInput::IsPasteKey(p_Key))
+  {
+    const auto paste = UiKeyInput::TakePaste();
+    if (paste.error.empty() && UiTerminalPaste::ImageExtension(paste.mime).empty())
+    {
+      for (wchar_t ch : StrUtil::ToWString(paste.data))
+      {
+        if (StrUtil::IsValidTextKey(ch)) m_EntryStr.insert(m_EntryPos++, 1, ch);
+      }
+      Draw();
+    }
+    return;
+  }
+
   static const wint_t keyEscape = 27;
   static wint_t keyCancel = UiKeyConfig::GetKey("cancel");
   static wint_t keyQuit = UiKeyConfig::GetKey("quit");

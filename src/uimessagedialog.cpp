@@ -14,6 +14,7 @@
 #include "uicolorconfig.h"
 #include "uicontroller.h"
 #include "uikeyconfig.h"
+#include "uikeyinput.h"
 #include "uimodel.h"
 #include "uiview.h"
 
@@ -47,6 +48,12 @@ bool UiMessageDialog::Run()
 
 void UiMessageDialog::KeyHandler(wint_t p_Key)
 {
+  if (UiKeyInput::IsPasteKey(p_Key))
+  {
+    UiKeyInput::TakePaste();
+    return;
+  }
+
   static const wint_t keyEscape = 27;
   static wint_t keyCancel = UiKeyConfig::GetKey("cancel");
   static wint_t keyQuit = UiKeyConfig::GetKey("quit");
