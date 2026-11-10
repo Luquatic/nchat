@@ -71,12 +71,15 @@ func (cli *Client) decryptEnvelope(
 		}
 		var result *DecryptionResult
 		var bundleType string
+		var ciphertextType libsignalgo.CiphertextMessageType
 		if *envelope.Type == signalpb.Envelope_PREKEY_MESSAGE {
 			result, err = cli.prekeyDecrypt(ctx, destinationServiceID, sender, envelope.Content, envelope.GetServerTimestamp())
 			bundleType = "prekey bundle"
+			ciphertextType = libsignalgo.CiphertextMessageTypePreKey
 		} else {
 			result, err = cli.decryptCiphertextEnvelope(ctx, destinationServiceID, sender, envelope.Content, envelope.GetServerTimestamp())
 			bundleType = "ciphertext"
+			ciphertextType = libsignalgo.CiphertextMessageTypeWhisper
 		}
 		if err != nil {
 			return DecryptionResult{
@@ -84,7 +87,7 @@ func (cli *Client) decryptEnvelope(
 				Err:            fmt.Errorf("failed to decrypt %s envelope: %w", bundleType, err),
 				Retriable:      true, // TODO should these ever be not retriable?
 				Ciphertext:     envelope.Content,
-				CiphertextType: libsignalgo.CiphertextMessageType(envelope.GetType()),
+				CiphertextType: ciphertextType,
 			}
 		}
 		return *result
@@ -328,13 +331,19 @@ func (cli *Client) decryptUnidentifiedSenderEnvelope(ctx context.Context, destin
 		return result, fmt.Errorf("decrypting to USMC returned nil")
 	}
 
-	messageType, err := usmc.GetMessageType()
-	if err != nil {
-		return result, fmt.Errorf("failed to get message type: %w", err)
-	}
 	senderCertificate, err := usmc.GetSenderCertificate()
 	if err != nil {
 		return result, fmt.Errorf("failed to get sender certificate: %w", err)
+	}
+	valid, err := senderCertificate.Validate(libsignalgo.ProdTrustRoots, envelope.GetServerTimestamp())
+	if err != nil {
+		return result, fmt.Errorf("failed to validate sender certificate: %w", err)
+	} else if !valid {
+		return result, fmt.Errorf("sender certificate is not valid")
+	}
+	messageType, err := usmc.GetMessageType()
+	if err != nil {
+		return result, fmt.Errorf("failed to get message type: %w", err)
 	}
 	contentHint, err := usmc.GetContentHint()
 	if err != nil {
@@ -352,6 +361,9 @@ func (cli *Client) decryptUnidentifiedSenderEnvelope(ctx context.Context, destin
 	senderDeviceID, err := senderCertificate.GetDeviceID()
 	if err != nil {
 		return result, fmt.Errorf("failed to get sender device ID: %w", err)
+	}
+	if senderUUID == cli.Store.ACI && senderDeviceID == uint32(cli.Store.DeviceID) {
+		return result, fmt.Errorf("received unidentified sender envelope from self")
 	}
 	senderAddress, err := libsignalgo.NewACIServiceID(senderUUID).Address(uint(senderDeviceID))
 	if err != nil {

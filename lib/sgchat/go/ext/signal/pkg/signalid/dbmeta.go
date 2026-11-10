@@ -24,10 +24,14 @@ type PortalMetadata struct {
 	Revision               uint32 `json:"revision,omitempty"`
 	ExpirationTimerVersion uint32 `json:"expiration_timer_version,omitempty"`
 	// Lazy resync tracking
-	LastSync jsontime.Unix `json:"last_sync,omitempty"`
+	LastSync    jsontime.Unix `json:"last_sync,omitempty"`
+	InfoVersion uint32        `json:"info_version,omitempty"`
 }
 
 type MessageMetadata struct {
+	ServerGUID          string            `json:"server_guid,omitempty"`
+	ReportingToken      []byte            `json:"reporting_token,omitempty"`
+	ViewOnce            bool              `json:"view_once,omitempty"`
 	ContainsAttachments bool              `json:"contains_attachments,omitempty"`
 	MatrixPollOptionIDs []string          `json:"matrix_poll_option_ids,omitempty"`
 	VoteCount           map[string]uint32 `json:"vote_count,omitempty"`
@@ -40,4 +44,5 @@ type UserLoginMetadata struct {
 
 type GhostMetadata struct {
 	ProfileFetchedAt jsontime.UnixMilli `json:"profile_fetched_at"`
+	Username         string             `json:"username"`
 }

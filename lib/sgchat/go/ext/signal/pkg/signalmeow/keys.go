@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 
 	"go.mau.fi/mautrix-signal/pkg/libsignalgo"
@@ -61,6 +62,13 @@ func (cli *Client) RegisterAllPreKeys(ctx context.Context, pks store.PreKeyStore
 	kyberPreKeys, err := pks.AllNormalKyberPreKeys(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get all kyber prekeys: %w", err)
+	}
+
+	if len(preKeys) > PREKEY_BATCH_SIZE {
+		preKeys = preKeys[len(preKeys)-PREKEY_BATCH_SIZE:]
+	}
+	if len(kyberPreKeys) > PREKEY_BATCH_SIZE {
+		kyberPreKeys = kyberPreKeys[len(kyberPreKeys)-PREKEY_BATCH_SIZE:]
 	}
 
 	// We need to have some keys to upload
@@ -407,6 +415,7 @@ func addBase64PaddingAndDecode(data string) ([]byte, error) {
 var (
 	ErrUnregisteredUser = errors.New("user is unregistered")
 	ErrDevicesChanged   = errors.New("device list changed while sending skdm")
+	ErrRateLimited      = errors.New("rate limited by server")
 )
 
 func (cli *Client) FetchAndProcessPreKey(ctx context.Context, theirServiceID libsignalgo.ServiceID, specificDeviceID int) error {
@@ -621,22 +630,24 @@ func (cli *Client) keyCheckLoop(ctx context.Context) {
 				windowSize = 25
 				continue
 			}
-			err = cli.CheckAndUploadNewPreKeys(ctx, cli.Store.PNIPreKeyStore)
-			if err != nil {
-				if errors.Is(err, errPrekeyUpload422) {
-					log.Err(err).Msg("Got 422 error while uploading PNI prekeys, deleting session")
-					disconnectErr := cli.ClearKeysAndDisconnect(ctx)
-					if disconnectErr != nil {
-						log.Err(disconnectErr).Msg("ClearKeysAndDisconnect error")
+			if cli.Store.PNI != uuid.Nil {
+				err = cli.CheckAndUploadNewPreKeys(ctx, cli.Store.PNIPreKeyStore)
+				if err != nil {
+					if errors.Is(err, errPrekeyUpload422) {
+						log.Err(err).Msg("Got 422 error while uploading PNI prekeys, deleting session")
+						disconnectErr := cli.ClearKeysAndDisconnect(ctx)
+						if disconnectErr != nil {
+							log.Err(disconnectErr).Msg("ClearKeysAndDisconnect error")
+						}
+						cli.handleEvent(&events.LoggedOut{Error: err})
+						return
 					}
-					cli.handleEvent(&events.LoggedOut{Error: err})
-					return
+					log.Err(err).Msg("Error checking and uploading new prekeys for PNI identity")
+					// Retry within half an hour
+					windowStart = 5
+					windowSize = 25
+					continue
 				}
-				log.Err(err).Msg("Error checking and uploading new prekeys for PNI identity")
-				// Retry within half an hour
-				windowStart = 5
-				windowSize = 25
-				continue
 			}
 			// After a successful check, check again in 36 to 60 hours
 			windowStart = 36 * 60
