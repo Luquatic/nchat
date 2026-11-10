@@ -198,11 +198,9 @@ functionality.
 
 Install `chafa` to render image attachments directly in supported terminals.
 Without it, nchat uses the configured or platform-default attachment viewer.
-Install `mpv` to autoplay visible `.f4v` video attachments as muted loops in
-terminals supporting the Kitty graphics protocol. With `ffmpeg` and without
-compatible `mpv` support, nchat shows a static first-frame preview instead.
-Embedded playback does not capture keyboard input. Opening the attachment with
-the `open` key still uses the configured external viewer and its normal controls.
+Video attachments are displayed as filenames. Select the message and press
+`Ctrl+O` (the default `open` key) to download the video if needed and open it
+with the configured or platform-default attachment viewer.
 
 To support pasting images directly from clipboard `libpng-dev` is needed. On
 X11 systems `libxcb1-dev` and `libx11-dev` are needed as well.

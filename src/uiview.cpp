@@ -47,7 +47,6 @@ void UiView::Init()
 {
   if (m_UiHistoryView)
   {
-    m_UiHistoryView->SuspendMedia();
     m_UiHistoryView.reset();
   }
   m_UiScreen = std::make_shared<UiScreen>();
@@ -125,19 +124,15 @@ void UiView::Init()
 
 void UiView::Draw()
 {
-  m_UiHistoryView->SuspendMedia();
   m_UiTopView->Draw();
   m_UiHelpView->Draw();
   m_UiStatusView->Draw();
   m_UiListView->Draw();
   m_UiListBorderView->Draw();
   m_UiHistoryView->Draw();
-  const bool softwareCursor = m_UiHistoryView->HasActiveMedia();
   const bool chatNavigationFocused = m_UiModel->GetChatNavigationFocusedLocked();
-  m_UiEntryView->SetSoftwareCursor(softwareCursor);
   m_UiEntryView->Draw();
-  curs_set((softwareCursor || chatNavigationFocused) ? 0 : 1);
-  m_UiHistoryView->ResumeMedia();
+  curs_set(chatNavigationFocused ? 0 : 1);
 }
 
 void UiView::TerminalBell()
@@ -223,16 +218,6 @@ void UiView::SetHelpDirty(bool p_Dirty)
 void UiView::SetEntryDirty(bool p_Dirty)
 {
   m_UiEntryView->SetDirty(p_Dirty);
-}
-
-void UiView::SuspendMedia()
-{
-  m_UiHistoryView->SuspendMedia();
-}
-
-void UiView::ResumeMedia()
-{
-  m_UiHistoryView->ResumeMedia();
 }
 
 int UiView::GetHistoryShowCount()

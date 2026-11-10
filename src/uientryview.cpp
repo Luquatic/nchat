@@ -105,18 +105,5 @@ void UiEntryView::Draw()
   m_CursY = (cy - yoffs);
 
   wmove(m_Win, m_CursY, m_CursX);
-  if (m_SoftwareCursor)
-  {
-    mvwchgat(m_Win, m_CursY, m_CursX, 1, attribute | A_REVERSE, PAIR_NUMBER(colorPair), nullptr);
-  }
   wrefresh(m_Win);
-}
-
-void UiEntryView::SetSoftwareCursor(bool p_Enabled)
-{
-  if (m_SoftwareCursor != p_Enabled)
-  {
-    m_SoftwareCursor = p_Enabled;
-    m_Dirty = true;
-  }
 }

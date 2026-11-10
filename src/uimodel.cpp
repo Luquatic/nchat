@@ -473,7 +473,6 @@ void UiModel::Impl::TerminalControlPause()
 {
   m_TermLines = LINES;
   m_TermCols = COLS;
-  m_View->SuspendMedia();
   UiKeyInput::SetPasteEvents(false);
   printf("\033[?1004l"); // disable terminal focus in/out event
   fflush(stdout);
@@ -503,7 +502,6 @@ void UiModel::Impl::TerminalControlResume()
       TerminalResize();
     }
   }
-  m_View->ResumeMedia();
 }
 
 void UiModel::Impl::OnKeyDecreaseListWidth()
@@ -5755,7 +5753,6 @@ bool UiModel::Impl::IsProtocolUiControlActive()
 void UiModel::Impl::HandleProtocolUiControlStart()
 {
   LOG_TRACE("handle protocol ui control start");
-  m_View->SuspendMedia();
   UiKeyInput::SetPasteEvents(false);
   endwin();
 }
@@ -5772,7 +5769,6 @@ void UiModel::Impl::HandleProtocolUiControlEnd()
     if (UiKeyInput::IsPasteKey(key)) UiKeyInput::TakePaste();
   }
   UiKeyInput::SetPasteEvents(true);
-  m_View->ResumeMedia();
 }
 
 bool UiModel::Impl::PreReact(std::string& p_ProfileId, std::string& p_ChatId, std::string& p_SenderId,
