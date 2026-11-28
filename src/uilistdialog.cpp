@@ -14,6 +14,7 @@
 #include "uicolorconfig.h"
 #include "uiconfig.h"
 #include "uicontroller.h"
+#include "uidrawutil.h"
 #include "uikeyconfig.h"
 #include "uikeyinput.h"
 #include "uimodel.h"
@@ -247,6 +248,8 @@ void UiListDialog::Draw()
   static int shadedColorPair = UiColorConfig::GetColorPair("dialog_shaded_color");
   static int attribute = UiColorConfig::GetAttribute("dialog_attr");
   static int attributeSelected = UiColorConfig::GetAttribute("dialog_attr_selected");
+  static bool hasColorSelected = UiColorConfig::HasColor("dialog_color_selected");
+  static int colorPairSelected = hasColorSelected ? UiColorConfig::GetColorPair("dialog_color_selected") : colorPair;
   static std::wstring hiddenIndicator = L".";
 
   werase(m_Win);
@@ -259,8 +262,9 @@ void UiListDialog::Draw()
   for (int i = offset; i < std::min((offset + m_H), (int)m_Items.size()); ++i)
   {
     const std::wstring& wdisp = m_Items.at(i);
-    const bool isShaded = m_ShadeHidden && (wdisp.rfind(hiddenIndicator, 0) == 0);
     const bool isSelected = (i == m_Index);
+    const bool isSelectedColor = isSelected && hasColorSelected;
+    const bool isShaded = m_ShadeHidden && !isSelectedColor && (wdisp.rfind(hiddenIndicator, 0) == 0);
     const int rowColorPair = isShaded ? shadedColorPair : colorPair;
     const int relativePosition = (i >= m_Index) ? (i - m_Index) : (m_Index - i);
     std::wstring relativeIndex = std::to_wstring(relativePosition);
@@ -282,19 +286,29 @@ void UiListDialog::Draw()
     {
       wattroff(m_Win, attribute);
       wattron(m_Win, attributeSelected);
+      if (isSelectedColor)
+      {
+        wattroff(m_Win, colorPair);
+        wattron(m_Win, colorPairSelected);
+      }
     }
 
     const int itemWidth = std::max(m_W - prefixWidth, 0);
     if (itemWidth > 0)
     {
       const std::wstring item = StrUtil::TrimPadWString(wdisp, itemWidth);
-      mvwaddnwstr(m_Win, (i - offset), prefixWidth, item.c_str(), (int)item.size());
+      UiDrawUtil::AddWStr(m_Win, (i - offset), prefixWidth, item, itemWidth);
     }
 
     if (isSelected)
     {
       wattroff(m_Win, attributeSelected);
       wattron(m_Win, attribute);
+      if (isSelectedColor)
+      {
+        wattroff(m_Win, colorPairSelected);
+        wattron(m_Win, colorPair);
+      }
     }
 
     if (isShaded)

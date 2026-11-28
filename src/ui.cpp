@@ -7,7 +7,6 @@
 
 #include "ui.h"
 
-#include <locale.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -15,12 +14,15 @@
 
 #include "apputil.h"
 #include "emojilist.h"
+#include "termutil.h"
 #include "log.h"
 #include "messagecache.h"
+#include "sysutil.h"
 #include "timeutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
 #include "uicontroller.h"
+#include "uidrawutil.h"
 #include "uikeyconfig.h"
 #include "uikeydump.h"
 #include "uikeyinput.h"
@@ -51,9 +53,14 @@ void Ui::Init()
   }
 
   printf("\033[?1004h"); // enable terminal focus in/out event
+  UiKeyInput::EnableMetaSendsEsc();
 
-  setlocale(LC_ALL, "");
+  SysUtil::InitLocale();
+#ifdef HAS_EMOJIWIDTH
+  TermUtil::Probe(UiConfig::GetStr("emoji_width") != "off");
+#endif
   initscr();
+  UiDrawUtil::SelfCheck();
   noecho();
   cbreak();
   UiConfig::GetBool("linefeed_on_enter") ? nl() : nonl();
@@ -82,6 +89,7 @@ void Ui::Cleanup()
   endwin();
 
   printf("\033[?1004l"); // disable terminal focus in/out event
+  UiKeyInput::RestoreMetaSendsEsc();
 
   if (!m_TerminalTitle.empty())
   {

@@ -49,6 +49,7 @@ private:
     UpdateMuteRequestType,
     UpdatePinRequestType,
     UpdateArchivedRequestType,
+    ResetSequenceRequestType,
     AddGroupMembersRequestType,
     FetchGroupMembersRequestType,
   };
@@ -68,6 +69,7 @@ private:
     std::string chatId;
     std::string fromMsgId;
     std::vector<ChatMessage> chatMessages;
+    bool updateOnly = false;
   };
 
   class AddChatsRequest : public Request
@@ -228,6 +230,14 @@ private:
     int64_t timePinned = -1;
   };
 
+  class ResetSequenceRequest : public Request
+  {
+  public:
+    virtual RequestType GetRequestType() const { return ResetSequenceRequestType; }
+    std::string profileId;
+    std::string chatId;
+  };
+
   class UpdateArchivedRequest : public Request
   {
   public:
@@ -265,6 +275,8 @@ public:
                          bool p_AllowReadOnly, bool* p_IsRemoved = nullptr);
   static void AddMessages(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_FromMsgId,
                           const std::vector<ChatMessage>& p_ChatMessages);
+  static void UpdateMessages(const std::string& p_ProfileId, const std::string& p_ChatId,
+                             const std::vector<ChatMessage>& p_ChatMessages);
   static void AddChats(const std::string& p_ProfileId, const std::vector<ChatInfo>& p_ChatInfos);
   static void AddContacts(const std::string& p_ProfileId, bool p_FullSync,
                           const std::vector<ContactInfo>& p_ContactInfos);
@@ -297,6 +309,7 @@ public:
                                      const std::string& p_MsgId, const Reactions& p_Reactions);
   static void UpdateMute(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsMuted);
   static void UpdateArchived(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsArchived);
+  static void ResetSequence(const std::string& p_ProfileId, const std::string& p_ChatId);
   static void UpdatePin(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsPinned,
                         int64_t p_TimePinned);
   static void AddGroupMembers(const std::string& p_ProfileId, const std::string& p_ChatId,
@@ -307,6 +320,7 @@ public:
 
 private:
   static void Process();
+  static void ProcessRemaining();
   static void EnqueueRequest(std::shared_ptr<Request> p_Request);
   static void PerformRequest(std::shared_ptr<Request> p_Request);
   static void PerformFetchMessagesFrom(const std::string& p_ProfileId, const std::string& p_ChatId,

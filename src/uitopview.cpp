@@ -1,6 +1,6 @@
 // uitopview.cpp
 //
-// Copyright (c) 2019-2024 Kristofer Berggren
+// Copyright (c) 2019-2026 Kristofer Berggren
 // All rights reserved.
 //
 // nchat is distributed under the MIT license, see LICENSE for details.
@@ -15,6 +15,7 @@
 #include "strutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
+#include "uidrawutil.h"
 #include "uimodel.h"
 
 UiTopView::UiTopView(const UiViewParams& p_Params)
@@ -76,9 +77,8 @@ void UiTopView::Draw()
 
   const int spacerWidth = std::max(m_W - topStrLeftWidth - topStrRightWidth, 0);
   std::wstring topWStr = topWStrLeft + std::wstring(spacerWidth, ' ') + topWStrRight;
-  topWStr = StrUtil::TrimPadWString(topWStr, m_W);
-  mvwaddnwstr(m_Win, 0, 0, topWStr.c_str(), topWStr.size());
+  UiDrawUtil::AddWStr(m_Win, 0, 0, topWStr, m_W);
 
   wattroff(m_Win, attribute | colorPair);
-  wrefresh(m_Win);
+  wnoutrefresh(m_Win);
 }

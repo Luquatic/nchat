@@ -34,6 +34,7 @@ enum ProtocolFeature
   FeatureArchiveChat = (1 << 8),
   FeaturePinMessage = (1 << 9),
   FeaturePresenceRequiresOnline = (1 << 10),
+  FeatureOfflineSend = (1 << 11),
 };
 
 class Protocol
@@ -126,6 +127,7 @@ enum MessageType
   NewGroupMembersNotifyType,
   UpdateArchivedNotifyType,
   MoveChatNotifyType,
+  ResetChatHistoryNotifyType,
 };
 
 struct ContactInfo
@@ -185,7 +187,7 @@ struct Reactions
 
   bool operator!=(const Reactions& p_Other) const
   {
-    return (*this == p_Other);
+    return !(*this == p_Other);
   }
 };
 
@@ -750,4 +752,13 @@ public:
   bool success = false;
   std::string chatId;
   bool isArchived = false;
+};
+
+class ResetChatHistoryNotify : public ServiceMessage
+{
+public:
+  explicit ResetChatHistoryNotify(const std::string& p_ProfileId)
+    : ServiceMessage(p_ProfileId) { }
+  virtual MessageType GetMessageType() const { return ResetChatHistoryNotifyType; }
+  std::string chatId;
 };

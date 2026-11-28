@@ -8,6 +8,7 @@
 #include "messagecache.h"
 
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <sstream>
@@ -42,6 +43,20 @@ bool MessageCache::m_CacheReadOnly = false;
 static const std::string s_TableContacts = "contacts2";
 static const std::string s_TableChats = "chats2";
 static const std::string s_TableMessages = "messages";
+
+// Ends a transaction that failed midway, as later writes would otherwise be performed within it and
+// never be committed.
+static void RollbackTransaction(sqlite::database& p_Db)
+{
+  try
+  {
+    p_Db << "ROLLBACK;";
+  }
+  catch (const sqlite::sqlite_exception&)
+  {
+    // no transaction active
+  }
+}
 
 void MessageCache::Init()
 {
@@ -115,11 +130,19 @@ void MessageCache::AddFromServiceMessage(const std::string& p_ProfileId,
       {
         std::shared_ptr<NewMessagesNotify> newMessagesNotify =
           std::static_pointer_cast<NewMessagesNotify>(p_ServiceMessage);
-        if (newMessagesNotify->success && !newMessagesNotify->cached &&
-            newMessagesNotify->sequence)
+        if (newMessagesNotify->success && !newMessagesNotify->cached)
         {
-          MessageCache::AddMessages(p_ProfileId, newMessagesNotify->chatId,
-                                    newMessagesNotify->fromMsgId, newMessagesNotify->chatMessages);
+          if (newMessagesNotify->sequence)
+          {
+            MessageCache::AddMessages(p_ProfileId, newMessagesNotify->chatId,
+                                      newMessagesNotify->fromMsgId, newMessagesNotify->chatMessages);
+          }
+          else
+          {
+            // Out-of-sequence messages (e.g. refetched after edit) only update already cached messages
+            MessageCache::UpdateMessages(p_ProfileId, newMessagesNotify->chatId,
+                                         newMessagesNotify->chatMessages);
+          }
         }
       }
       break;
@@ -230,6 +253,14 @@ void MessageCache::AddFromServiceMessage(const std::string& p_ProfileId,
       {
         std::shared_ptr<MoveChatNotify> moveChatNotify = std::static_pointer_cast<MoveChatNotify>(p_ServiceMessage);
         MessageCache::MoveChat(p_ProfileId, moveChatNotify->chatId, moveChatNotify->newChatId);
+      }
+      break;
+
+    case ResetChatHistoryNotifyType:
+      {
+        std::shared_ptr<ResetChatHistoryNotify> resetChatHistoryNotify =
+          std::static_pointer_cast<ResetChatHistoryNotify>(p_ServiceMessage);
+        MessageCache::ResetSequence(p_ProfileId, resetChatHistoryNotify->chatId);
       }
       break;
 
@@ -562,6 +593,19 @@ void MessageCache::AddMessages(const std::string& p_ProfileId, const std::string
   EnqueueRequest(addMessagesRequest);
 }
 
+void MessageCache::UpdateMessages(const std::string& p_ProfileId, const std::string& p_ChatId,
+                                  const std::vector<ChatMessage>& p_ChatMessages)
+{
+  if (!m_CacheEnabled) return;
+
+  std::shared_ptr<AddMessagesRequest> addMessagesRequest = std::make_shared<AddMessagesRequest>();
+  addMessagesRequest->profileId = p_ProfileId;
+  addMessagesRequest->chatId = p_ChatId;
+  addMessagesRequest->chatMessages = p_ChatMessages;
+  addMessagesRequest->updateOnly = true;
+  EnqueueRequest(addMessagesRequest);
+}
+
 void MessageCache::AddChats(const std::string& p_ProfileId, const std::vector<ChatInfo>& p_ChatInfos)
 {
   if (!m_CacheEnabled) return;
@@ -646,6 +690,12 @@ bool MessageCache::FetchMessagesFrom(const std::string& p_ProfileId, const std::
           fromMsgIdTimeSent = timeSent;
         };
       // *INDENT-ON*
+
+      // A from message not (yet) cached has no known position relative to cached messages.
+      if (m_CheckSequence[p_ProfileId] && (fromMsgIdTimeSent == std::numeric_limits<int64_t>::max()))
+      {
+        return false;
+      }
     }
 
     if (m_CheckSequence[p_ProfileId])
@@ -722,7 +772,7 @@ bool MessageCache::FetchOneMessage(const std::string& p_ProfileId, const std::st
   std::unique_lock<std::mutex> lock(m_DbMutex);
   if (!m_Dbs[p_ProfileId]) return false;
 
-  LOG_TRACE("get cached message %d in %s", p_MsgId.c_str(), p_ChatId.c_str());
+  LOG_TRACE("get cached message %s in %s", p_MsgId.c_str(), p_ChatId.c_str());
 
   int count = 0;
   try
@@ -925,6 +975,17 @@ void MessageCache::UpdateArchived(const std::string& p_ProfileId, const std::str
   updateArchivedRequest->chatId = p_ChatId;
   updateArchivedRequest->isArchived = p_IsArchived;
   EnqueueRequest(updateArchivedRequest);
+}
+
+void MessageCache::ResetSequence(const std::string& p_ProfileId, const std::string& p_ChatId)
+{
+  if (!m_CacheEnabled) return;
+
+  std::shared_ptr<ResetSequenceRequest> resetSequenceRequest =
+    std::make_shared<ResetSequenceRequest>();
+  resetSequenceRequest->profileId = p_ProfileId;
+  resetSequenceRequest->chatId = p_ChatId;
+  EnqueueRequest(resetSequenceRequest);
 }
 
 void MessageCache::UpdatePin(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsPinned,
@@ -1167,10 +1228,6 @@ void MessageCache::Process()
 
       if (!m_Running)
       {
-        if (!m_Queue.empty())
-        {
-          LOG_WARNING("Exiting with non-empty queue %d", m_Queue.size());
-        }
         break;
       }
 
@@ -1182,9 +1239,87 @@ void MessageCache::Process()
     std::this_thread::yield(); // hack for GCC -O2 to enable context switching
   }
 
-  if (!m_Queue.empty())
+  ProcessRemaining();
+}
+
+void MessageCache::ProcessRemaining()
+{
+  // Perform remaining write requests on exit, so already received updates are not lost. Read
+  // requests are skipped, as their results have no receiver after ui and protocol cleanup.
+  auto isReadRequest = [](RequestType p_RequestType)
   {
-    LOG_WARNING("Exiting with non-empty queue %d", m_Queue.size());
+    switch (p_RequestType)
+    {
+      case FetchChatsRequestType:
+      case FetchContactsRequestType:
+      case FetchMessagesFromRequestType:
+      case FetchOneMessageRequestType:
+      case FindCachedMessageRequestType:
+      case FetchGroupMembersRequestType:
+        return true;
+
+      default:
+        return false;
+    }
+  };
+
+  static const int64_t timeoutMs = 5000;
+  static const int64_t notifyMs = 500;
+  const int64_t startTimeMs = TimeUtil::GetCurrentTimeMSec();
+  bool isNotified = false;
+  int performed = 0;
+  int skipped = 0;
+  int remaining = 0;
+
+  while (true)
+  {
+    const int64_t elapsedMs = TimeUtil::GetCurrentTimeMSec() - startTimeMs;
+    std::shared_ptr<Request> request;
+
+    {
+      std::unique_lock<std::mutex> lock(m_QueueMutex);
+      if (m_Queue.empty()) break;
+
+      if (elapsedMs >= timeoutMs)
+      {
+        remaining = static_cast<int>(m_Queue.size());
+        break;
+      }
+
+      request = m_Queue.front();
+      m_Queue.pop_front();
+    }
+
+    if (isReadRequest(request->GetRequestType()))
+    {
+      ++skipped;
+      continue;
+    }
+
+    if (!isNotified && (elapsedMs >= notifyMs))
+    {
+      isNotified = true;
+      std::cout << "Syncing messages to cache (ctrl-c to abort)" << std::endl;
+    }
+
+    PerformRequest(request);
+    ++performed;
+  }
+
+  const int64_t elapsedMs = TimeUtil::GetCurrentTimeMSec() - startTimeMs;
+  // w = writes performed, r = reads skipped, left = requests dropped on timeout
+  static const int64_t logInfoMs = 10;
+  if (remaining > 0)
+  {
+    LOG_WARNING("cache exit %lld ms w%d r%d left %d", elapsedMs, performed, skipped, remaining);
+  }
+  else if ((performed > 0) || (skipped > 0) || (elapsedMs >= logInfoMs))
+  {
+    LOG_INFO("cache exit %lld ms w%d r%d", elapsedMs, performed, skipped);
+  }
+  else
+  {
+    LOG_DEBUG("cache exit %lld ms w%d r%d", elapsedMs, performed, skipped);
   }
 }
 
@@ -1211,10 +1346,11 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
 
         const std::string& chatId = addMessagesRequest->chatId;
         const std::string& fromMsgId = addMessagesRequest->fromMsgId;
-        LOG_DEBUG("cache add %s %s %d", chatId.c_str(), fromMsgId.c_str(),
+        const bool updateOnly = addMessagesRequest->updateOnly;
+        LOG_DEBUG("cache %s %s %s %d", (updateOnly ? "update" : "add"), chatId.c_str(), fromMsgId.c_str(),
                   addMessagesRequest->chatMessages.size());
 
-        if (m_CheckSequence[profileId])
+        if (m_CheckSequence[profileId] && !updateOnly)
         {
           if (!m_UpdatedSequence[profileId][chatId])
           {
@@ -1277,9 +1413,43 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
           }
         }
 
+        // Insert (replace) message, or for update only, update an already cached message. Update only
+        // keeps isSequence (gap marker) and never inserts, as an out-of-sequence message would
+        // otherwise falsely indicate contiguous history.
+        auto writeMessage = [&](const ChatMessage& p_Msg, const std::vector<char>& p_ReactionsBytes)
+        {
+          try
+          {
+            if (updateOnly)
+            {
+              *m_Dbs[profileId] << "UPDATE " + s_TableMessages + " SET "
+                "senderId = ?, text = ?, quotedId = ?, quotedText = ?, quotedSender = ?, fileInfo = ?, timeSent = ?, "
+                "isOutgoing = ?, isRead = ?, isEdited = ?, isDeleted = ?, isPinned = ?, reactions = ? "
+                "WHERE chatId = ? AND id = ?;" <<
+                p_Msg.senderId << p_Msg.text << p_Msg.quotedId << p_Msg.quotedText << p_Msg.quotedSender <<
+                p_Msg.fileInfo << p_Msg.timeSent << p_Msg.isOutgoing << p_Msg.isRead << p_Msg.isEdited <<
+                p_Msg.isDeleted << p_Msg.isPinned << p_ReactionsBytes << chatId << p_Msg.id;
+            }
+            else
+            {
+              *m_Dbs[profileId] << "INSERT INTO " + s_TableMessages + " "
+                "(chatId, id, senderId, text, quotedId, quotedText, quotedSender, fileInfo, timeSent, isOutgoing, isRead, isEdited, isDeleted, isPinned, reactions) VALUES "
+                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);" <<
+                chatId << p_Msg.id << p_Msg.senderId << p_Msg.text << p_Msg.quotedId << p_Msg.quotedText << p_Msg.quotedSender <<
+                p_Msg.fileInfo << p_Msg.timeSent << p_Msg.isOutgoing << p_Msg.isRead << p_Msg.isEdited << p_Msg.isDeleted << p_Msg.isPinned << p_ReactionsBytes;
+            }
+          }
+          catch (const sqlite::sqlite_exception& ex)
+          {
+            HANDLE_SQLITE_EXCEPTION(ex);
+          }
+        };
+
+        std::vector<std::shared_ptr<NewMessageReactionsNotify>> reactionsNotifies;
         for (const auto& msg : addMessagesRequest->chatMessages)
         {
           // Fetch already cached message reactions
+          bool isCached = false;
           Reactions oldReactions;
           try
           {
@@ -1288,6 +1458,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
               chatId << msg.id >>
               [&](const std::vector<char>& reactionsBytes)
               {
+                isCached = true;
                 if (!reactionsBytes.empty())
                 {
                   oldReactions = Serialization::FromBytes<Reactions>(reactionsBytes);
@@ -1299,6 +1470,8 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
           {
             HANDLE_SQLITE_EXCEPTION(ex);
           }
+
+          if (updateOnly && !isCached) continue;
 
           Reactions reactions = msg.reactions;
           if (CacheUtil::IsDefaultReactions(oldReactions))
@@ -1313,18 +1486,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
               reactionsBytes = Serialization::ToBytes(reactions);
             }
 
-            try
-            {
-              *m_Dbs[profileId] << "INSERT INTO " + s_TableMessages + " "
-                "(chatId, id, senderId, text, quotedId, quotedText, quotedSender, fileInfo, timeSent, isOutgoing, isRead, isEdited, isDeleted, isPinned, reactions) VALUES "
-                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);" <<
-                chatId << msg.id << msg.senderId << msg.text << msg.quotedId << msg.quotedText << msg.quotedSender <<
-                msg.fileInfo << msg.timeSent << msg.isOutgoing << msg.isRead << msg.isEdited << msg.isDeleted << msg.isPinned << reactionsBytes;
-            }
-            catch (const sqlite::sqlite_exception& ex)
-            {
-              HANDLE_SQLITE_EXCEPTION(ex);
-            }
+            writeMessage(msg, reactionsBytes);
           }
           else
           {
@@ -1338,29 +1500,25 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
               reactionsBytes = Serialization::ToBytes(reactions);
             }
 
-            try
-            {
-              *m_Dbs[profileId] << "INSERT INTO " + s_TableMessages + " "
-                "(chatId, id, senderId, text, quotedId, quotedText, quotedSender, fileInfo, timeSent, isOutgoing, isRead, isEdited, isDeleted, isPinned, reactions) VALUES "
-                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);" <<
-                chatId << msg.id << msg.senderId << msg.text << msg.quotedId << msg.quotedText << msg.quotedSender <<
-                msg.fileInfo << msg.timeSent << msg.isOutgoing << msg.isRead << msg.isEdited << msg.isDeleted << msg.isPinned << reactionsBytes;
-            }
-            catch (const sqlite::sqlite_exception& ex)
-            {
-              HANDLE_SQLITE_EXCEPTION(ex);
-            }
+            writeMessage(msg, reactionsBytes);
 
             {
-              // Send consolidated info to ui
+              // Consolidated info to send to ui
               std::shared_ptr<NewMessageReactionsNotify> newMessageReactionsNotify =
                 std::make_shared<NewMessageReactionsNotify>(profileId);
               newMessageReactionsNotify->chatId = chatId;
               newMessageReactionsNotify->msgId = msg.id;
               newMessageReactionsNotify->reactions = reactions;
-              CallMessageHandler(newMessageReactionsNotify);
+              reactionsNotifies.push_back(newMessageReactionsNotify);
             }
           }
+        }
+
+        // Call message handler without holding db mutex, as the handler may acquire other locks
+        lock.unlock();
+        for (const auto& reactionsNotify : reactionsNotifies)
+        {
+          CallMessageHandler(reactionsNotify);
         }
       }
       break;
@@ -1393,6 +1551,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
         catch (const sqlite::sqlite_exception& ex)
         {
           HANDLE_SQLITE_EXCEPTION(ex);
+          RollbackTransaction(*m_Dbs[profileId]);
         }
       }
       break;
@@ -1431,6 +1590,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
         catch (const sqlite::sqlite_exception& ex)
         {
           HANDLE_SQLITE_EXCEPTION(ex);
+          RollbackTransaction(*m_Dbs[profileId]);
         }
       }
       break;
@@ -1806,6 +1966,17 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
 
         try
         {
+          if (m_CheckSequence[profileId])
+          {
+            // When deleting a message with isSequence = 0, move the indication to the next older
+            // cached message, to not lose track of messages needing to be fetched from server.
+            *m_Dbs[profileId] << "UPDATE " + s_TableMessages + " SET isSequence = 0 "
+              "WHERE chatId = ? AND id = "
+              "(SELECT id FROM " + s_TableMessages + " WHERE chatId = ? AND timeSent < "
+              " (SELECT timeSent FROM " + s_TableMessages + " WHERE chatId = ? AND id = ? AND isSequence = 0) "
+              " ORDER BY timeSent DESC LIMIT 1);" << chatId << chatId << chatId << msgId;
+          }
+
           *m_Dbs[profileId] << "DELETE FROM " + s_TableMessages + " WHERE chatId = ? AND id = ?;" << chatId << msgId;
         }
         catch (const sqlite::sqlite_exception& ex)
@@ -1888,6 +2059,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
         catch (const sqlite::sqlite_exception& ex)
         {
           HANDLE_SQLITE_EXCEPTION(ex);
+          RollbackTransaction(*m_Dbs[profileId]);
         }
 
         LOG_DEBUG("cache move chat %s to %s", chatId.c_str(), newChatId.c_str());
@@ -1968,7 +2140,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
           HANDLE_SQLITE_EXCEPTION(ex);
         }
 
-        LOG_DEBUG("cache update fileInfo %s %s %s %d", chatId.c_str(), msgId.c_str(), fileInfo.c_str());
+        LOG_DEBUG("cache update fileInfo %s %s %s", chatId.c_str(), msgId.c_str(), fileInfo.c_str());
       }
       break;
 
@@ -2025,17 +2197,18 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
           HANDLE_SQLITE_EXCEPTION(ex);
         }
 
+        LOG_DEBUG("cache update reactions %s %s", chatId.c_str(), msgId.c_str());
+
         {
-          // Send consolidated info to ui
+          // Send consolidated info to ui, without holding db mutex as the handler may acquire other locks
           std::shared_ptr<NewMessageReactionsNotify> newMessageReactionsNotify =
             std::make_shared<NewMessageReactionsNotify>(profileId);
           newMessageReactionsNotify->chatId = chatId;
           newMessageReactionsNotify->msgId = msgId;
           newMessageReactionsNotify->reactions = reactions;
+          lock.unlock();
           CallMessageHandler(newMessageReactionsNotify);
         }
-
-        LOG_DEBUG("cache update reactions %s %s", chatId.c_str(), msgId.c_str());
       }
       break;
 
@@ -2121,6 +2294,26 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
       }
       break;
 
+    case ResetSequenceRequestType:
+      {
+        std::unique_lock<std::mutex> lock(m_DbMutex);
+        std::shared_ptr<ResetSequenceRequest> resetSequenceRequest =
+          std::static_pointer_cast<ResetSequenceRequest>(p_Request);
+        const std::string& profileId = resetSequenceRequest->profileId;
+        if (!m_Dbs[profileId]) return;
+
+        // Messages following a loss of history continuity are not adjacent to cached ones, so
+        // have the next added batch perform sequence check anew, and until then serve no
+        // messages from cache.
+        const std::string& chatId = resetSequenceRequest->chatId;
+        if (m_CheckSequence[profileId] && m_UpdatedSequence[profileId][chatId])
+        {
+          m_UpdatedSequence[profileId][chatId] = false;
+          LOG_DEBUG("cache reset sequence %s", chatId.c_str());
+        }
+      }
+      break;
+
     case AddGroupMembersRequestType:
       {
         std::unique_lock<std::mutex> lock(m_DbMutex);
@@ -2146,6 +2339,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
         catch (const sqlite::sqlite_exception& ex)
         {
           HANDLE_SQLITE_EXCEPTION(ex);
+          RollbackTransaction(*m_Dbs[profileId]);
         }
 
         LOG_DEBUG("cache add %d group members %s", (int)memberIds.size(), chatId.c_str());

@@ -9,13 +9,20 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/gob"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	_ "image/gif"
+	"image/jpeg"
+	_ "image/png"
 	"io"
 	"math"
+	"math/rand"
 	"mime"
 	"os"
 	"os/exec"
@@ -28,6 +35,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -50,7 +58,7 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
-var whatsmeowDate int = 20261107
+var whatsmeowDate int = 20261116
 
 type JSONMessage []json.RawMessage
 type JSONMessageType string
@@ -84,6 +92,10 @@ var (
 	sendTypes   map[int]int                  = make(map[int]int)
 	namesSynced map[int]bool                 = make(map[int]bool)
 	passkeyWait map[int]bool                 = make(map[int]bool)
+	presences   map[int]int                  = make(map[int]int)
+	subscribed  map[int]map[types.JID]bool   = make(map[int]map[types.JID]bool)
+	knownChats  map[int]map[string]bool      = make(map[int]map[string]bool)
+	lookups     map[int]map[string]int64     = make(map[int]map[string]int64)
 )
 
 // keep in sync with enum AttachmentSendType in appconfig.h
@@ -97,6 +109,12 @@ var FileStatusNotDownloaded = 0
 var FileStatusDownloaded = 1
 var FileStatusDownloading = 2
 var FileStatusDownloadFailed = 3
+
+// sub-second sort offset passed to WmNewMessagesNotify, keep in sync with wmchat.h. a value
+// 0-999 is used as is (history sync, from its message order id), live messages are placed after
+// the chat's previous live message, and none uses a hash of the message id.
+var SortOffsetLive = -1
+var SortOffsetNone = -2
 
 // keep in sync with enum Flag in status.h
 var FlagNone = 0
@@ -148,6 +166,10 @@ func GetExpirationsStorePath(connPath string) string {
 	return connPath + "/expirations.dat"
 }
 
+func GetLookupsStorePath(connPath string) string {
+	return connPath + "/lookups.dat"
+}
+
 func AddConn(conn *whatsmeow.Client, path string, sendType int) int {
 	mx.Lock()
 	var connId int = nextConnId
@@ -162,6 +184,10 @@ func AddConn(conn *whatsmeow.Client, path string, sendType int) int {
 	handlers[connId] = &WmEventHandler{connId}
 	sendTypes[connId] = sendType
 	namesSynced[connId] = false
+	presences[connId] = -1
+	subscribed[connId] = make(map[types.JID]bool)
+	knownChats[connId] = make(map[string]bool)
+	lookups[connId], _ = LoadMap[int64](GetLookupsStorePath(path))
 	mx.Unlock()
 	return connId
 }
@@ -171,6 +197,7 @@ func RemoveConn(connId int) {
 	SaveMap(GetContactsStorePath(paths[connId]), contacts[connId])
 	SaveMap(GetSendersStorePath(paths[connId]), senders[connId])
 	SaveMap(GetExpirationsStorePath(paths[connId]), expirations[connId])
+	SaveMap(GetLookupsStorePath(paths[connId]), lookups[connId])
 	delete(clients, connId)
 	delete(paths, connId)
 	delete(contacts, connId)
@@ -181,6 +208,10 @@ func RemoveConn(connId int) {
 	delete(handlers, connId)
 	delete(sendTypes, connId)
 	delete(namesSynced, connId)
+	delete(presences, connId)
+	delete(subscribed, connId)
+	delete(knownChats, connId)
+	delete(lookups, connId)
 	mx.Unlock()
 }
 
@@ -223,6 +254,37 @@ func SetState(connId int, status State) {
 	mx.Lock()
 	states[connId] = status
 	mx.Unlock()
+}
+
+func SetPresence(connId int, isOnline int) {
+	mx.Lock()
+	presences[connId] = isOnline
+	mx.Unlock()
+}
+
+func GetPresence(connId int) int {
+	mx.Lock()
+	var isOnline int = presences[connId]
+	mx.Unlock()
+	return isOnline
+}
+
+func AddSubscribed(connId int, jid types.JID) {
+	mx.Lock()
+	if subscribed[connId] != nil {
+		subscribed[connId][jid] = true
+	}
+	mx.Unlock()
+}
+
+func GetSubscribed(connId int) []types.JID {
+	mx.Lock()
+	var jids []types.JID
+	for jid := range subscribed[connId] {
+		jids = append(jids, jid)
+	}
+	mx.Unlock()
+	return jids
 }
 
 func SetPasskeyWait(connId int, isWait bool) {
@@ -278,6 +340,47 @@ func GetContactName(connId int, id string) string {
 		name = id
 	}
 	return name
+}
+
+func AddKnownChat(connId int, chatId string) {
+	mx.Lock()
+	if knownChats[connId] != nil {
+		knownChats[connId][chatId] = true
+	}
+	mx.Unlock()
+}
+
+func GetKnownChats(connId int) []string {
+	var chatIds []string
+	mx.Lock()
+	for chatId := range knownChats[connId] {
+		chatIds = append(chatIds, chatId)
+	}
+	mx.Unlock()
+	return chatIds
+}
+
+// time when to retry looking up name for a chat without a verified name
+func GetLookupRetryTime(connId int, chatId string) int64 {
+	mx.Lock()
+	retryTime := lookups[connId][chatId]
+	mx.Unlock()
+	return retryTime
+}
+
+func SetLookupRetryTime(connId int, chatId string, retryTime int64) {
+	mx.Lock()
+	if lookups[connId] == nil {
+		lookups[connId] = make(map[string]int64)
+	}
+	lookups[connId][chatId] = retryTime
+	mx.Unlock()
+}
+
+func RemoveLookupRetryTime(connId int, chatId string) {
+	mx.Lock()
+	delete(lookups[connId], chatId)
+	mx.Unlock()
 }
 
 func HasSender(connId int, id string) bool {
@@ -498,6 +601,11 @@ func DownloadFromFileId(connId int, fileId string) (string, int) {
 
 func DownloadFromFileInfo(client *whatsmeow.Client, info DownloadInfo) ([]byte, error) {
 	ctx := context.TODO()
+	if len(info.FileEncSha256) == 0 && len(info.MediaKey) > 0 {
+		// unencrypted media (e.g. channels), same check as whatsmeow Download()
+		LOG_TRACE("download unencrypted media, ignore media key")
+		info.MediaKey = nil
+	}
 	var err error = whatsmeow.ErrNoURLPresent
 	if len(info.Url) > 0 {
 		LOG_TRACE(fmt.Sprintf("download url: %s", info.Url))
@@ -518,16 +626,7 @@ func DownloadFromFileInfo(client *whatsmeow.Client, info DownloadInfo) ([]byte, 
 
 // utils
 func ShowImage(path string) {
-	switch runtime.GOOS {
-	case "linux":
-		LOG_DEBUG("xdg-open " + path)
-		exec.Command("xdg-open", path).Start()
-	case "darwin":
-		LOG_DEBUG("open " + path)
-		exec.Command("open", path).Start()
-	default:
-		LOG_WARNING(fmt.Sprintf("unsupported os \"%s\"", runtime.GOOS))
-	}
+	CWmShowImage(path) // uses qr_open_command if set
 }
 
 func GetOSName() string {
@@ -570,8 +669,27 @@ func GetConfigOrEnvFlag(envVarName string) bool {
 	return false
 }
 
-func HasGUI() bool {
-	return IntToBool(CWmHasGui())
+// auth methods, same values as SetupUtil::AuthMethod
+const (
+	AuthMethodQrImage    = 1
+	AuthMethodQrTerminal = 2
+	AuthMethodCode       = 3
+)
+
+func PromptAuthMethod(connId int) int {
+	return CWmPromptAuthMethod(connId)
+}
+
+func ShowQrTerminal(code string) {
+	var buf bytes.Buffer
+	qrterminal.GenerateHalfBlock(code, qrterminal.L, &buf)
+	lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
+	cols := 0
+	for _, line := range lines {
+		cols = max(cols, utf8.RuneCountInString(line))
+	}
+	LOG_DEBUG(fmt.Sprintf("qr terminal %dx%d len %d", cols, len(lines), len(code)))
+	fmt.Print(buf.String())
 }
 
 func BoolToInt(b bool) int {
@@ -734,6 +852,143 @@ func ExtensionByType(mimeType string, defaultExt string) string {
 	return ext
 }
 
+// thumbnails shown by the recipient's app until the media is downloaded
+const thumbnailMaxSize = 72
+const thumbnailMaxPixels = 40000000
+const thumbnailToolTimeout = 5 * time.Second
+
+var thumbnailToolsOnce sync.Once
+var ffmpegPath string
+var ffprobePath string
+
+func ScaledSize(width int, height int, maxSize int) (int, int) {
+	if (width <= maxSize) && (height <= maxSize) {
+		return width, height
+	}
+
+	if width >= height {
+		return maxSize, max(1, height*maxSize/width)
+	}
+
+	return max(1, width*maxSize/height), maxSize
+}
+
+// image thumbnail by nearest neighbour scaling, transparency drawn on white
+func EncodeJpegThumbnail(img image.Image) []byte {
+	bounds := img.Bounds()
+	srcWidth, srcHeight := bounds.Dx(), bounds.Dy()
+	if (srcWidth <= 0) || (srcHeight <= 0) {
+		return nil
+	}
+
+	width, height := ScaledSize(srcWidth, srcHeight, thumbnailMaxSize)
+	thumbImg := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			r, g, b, a := img.At(bounds.Min.X+(x*srcWidth/width), bounds.Min.Y+(y*srcHeight/height)).RGBA()
+			thumbImg.Set(x, y, color.RGBA{uint8((r + 0xffff - a) >> 8), uint8((g + 0xffff - a) >> 8),
+				uint8((b + 0xffff - a) >> 8), 0xff})
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, thumbImg, &jpeg.Options{Quality: 75}); err != nil {
+		LOG_WARNING(fmt.Sprintf("thumbnail encode err %#v", err))
+		return nil
+	}
+
+	return buf.Bytes()
+}
+
+// image thumbnail and size, for formats supported by go (jpeg, png, gif)
+func GetImageThumbnail(data []byte) ([]byte, uint32, uint32) {
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		LOG_DEBUG(fmt.Sprintf("image thumbnail unsupported format %#v", err))
+		return nil, 0, 0
+	}
+
+	if (config.Width <= 0) || (config.Height <= 0) || (config.Width > thumbnailMaxPixels/config.Height) {
+		LOG_DEBUG(fmt.Sprintf("image thumbnail skipped size %dx%d", config.Width, config.Height))
+		return nil, 0, 0
+	}
+
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		LOG_WARNING(fmt.Sprintf("image thumbnail decode err %#v", err))
+		return nil, uint32(config.Width), uint32(config.Height)
+	}
+
+	return EncodeJpegThumbnail(img), uint32(config.Width), uint32(config.Height)
+}
+
+// video thumbnail, size and duration, using ffmpeg and ffprobe if present (looked up once)
+func GetVideoThumbnail(filePath string) ([]byte, uint32, uint32, uint32) {
+	thumbnailToolsOnce.Do(func() {
+		ffmpegPath, _ = exec.LookPath("ffmpeg")
+		ffprobePath, _ = exec.LookPath("ffprobe")
+		LOG_DEBUG(fmt.Sprintf("video thumbnail ffmpeg '%s' ffprobe '%s'", ffmpegPath, ffprobePath))
+	})
+
+	if (len(ffmpegPath) == 0) || (len(ffprobePath) == 0) {
+		return nil, 0, 0, 0
+	}
+
+	// display size, i.e. swapped for videos rotated by 90 or 270 degrees
+	ctx, cancel := context.WithTimeout(context.Background(), thumbnailToolTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, ffprobePath, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height:stream_side_data=rotation:format=duration", "-of", "json",
+		filePath).Output()
+	if err != nil {
+		LOG_WARNING(fmt.Sprintf("video thumbnail ffprobe err %#v", err))
+		return nil, 0, 0, 0
+	}
+
+	var probe struct {
+		Streams []struct {
+			Width        int `json:"width"`
+			Height       int `json:"height"`
+			SideDataList []struct {
+				Rotation int `json:"rotation"`
+			} `json:"side_data_list"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if (json.Unmarshal(out, &probe) != nil) || (len(probe.Streams) == 0) ||
+		(probe.Streams[0].Width <= 0) || (probe.Streams[0].Height <= 0) {
+		LOG_WARNING("video thumbnail ffprobe unexpected output")
+		return nil, 0, 0, 0
+	}
+
+	width, height := probe.Streams[0].Width, probe.Streams[0].Height
+	for _, sideData := range probe.Streams[0].SideDataList {
+		if (sideData.Rotation % 180) != 0 {
+			width, height = height, width
+			break
+		}
+	}
+
+	var seconds uint32 = 0
+	if duration, durErr := strconv.ParseFloat(probe.Format.Duration, 64); (durErr == nil) && (duration > 0) {
+		seconds = uint32(math.Round(duration))
+	}
+
+	// first frame, scaled by ffmpeg (which applies rotation)
+	thumbWidth, thumbHeight := ScaledSize(width, height, thumbnailMaxSize)
+	frame, err := exec.CommandContext(ctx, ffmpegPath, "-nostdin", "-v", "error", "-i", filePath,
+		"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:%d", thumbWidth, thumbHeight),
+		"-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "-").Output()
+	if (err != nil) || (len(frame) < 2) || (frame[0] != 0xff) || (frame[1] != 0xd8) {
+		LOG_WARNING(fmt.Sprintf("video thumbnail ffmpeg err %#v", err))
+		return nil, uint32(width), uint32(height), seconds
+	}
+
+	return frame, uint32(width), uint32(height), seconds
+}
+
 // logger
 type ncLogger struct{}
 
@@ -830,7 +1085,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 
 	case *events.Message:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
-		handler.HandleMessage(evt.Info, evt.Message, false /*isSyncRead*/, incomingEventTime(evt))
+		handler.HandleMessage(evt.Info, evt.Message, false /*isSyncRead*/, SortOffsetLive, incomingEventTime(evt))
 
 	case *events.UndecryptableMessage:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -869,6 +1124,10 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 
 	case *events.JoinedGroup:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
+
+	case *events.NewsletterJoin:
+		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		AddNewsletterContact(handler.connId, &evt.NewsletterMetadata, NotifyDirect)
 
 	case *events.OfflineSyncCompleted:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -917,6 +1176,25 @@ func (handler *WmEventHandler) HandleConnected() {
 
 	if len(client.Store.PushName) == 0 {
 		return
+	}
+
+	// whatsapp drops own presence and presence subscriptions when the connection is lost,
+	// so restore them after (re)connect, otherwise contact status stays stale until restart.
+	isOnline := GetPresence(handler.connId)
+	if isOnline != -1 {
+		SendPresence(handler.connId, client, isOnline)
+	}
+
+	jids := GetSubscribed(handler.connId)
+	if len(jids) > 0 {
+		LOG_TRACE(fmt.Sprintf("resubscribe presence of %d users", len(jids)))
+		ctx := context.TODO()
+		for _, jid := range jids {
+			err := client.SubscribePresence(ctx, jid)
+			if err != nil {
+				LOG_WARNING(fmt.Sprintf("resubscribe presence error %#v", err))
+			}
+		}
 	}
 }
 
@@ -980,9 +1258,10 @@ func (handler *WmEventHandler) HandleUndecryptableMessage(evt *events.Undecrypta
 
 	handler.ProcessMessageInfo(messageInfo)
 
+	sortOffset := SortOffsetLive
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: view once placeholder", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), "" /*quotedId*/, "" /*fileId*/, "" /*filePath*/, FileStatusNone, timeSent,
-		BoolToInt(isRead), BoolToInt(false) /*isEdited*/)
+		BoolToInt(isRead), BoolToInt(false) /*isEdited*/, sortOffset)
 }
 
 func (handler *WmEventHandler) HandlePresence(presence *events.Presence) {
@@ -1052,7 +1331,14 @@ func (handler *WmEventHandler) HandleHistorySync(historySync *events.HistorySync
 				continue
 			}
 
-			handler.HandleMessage(*messageInfo, message, isSyncRead, 0)
+			// history sync is not delivered in send order, but carries an order id that increases in
+			// send order, so use it for the sub-second part of the sort key (see SortOffsetLive)
+			sortOffset := SortOffsetNone
+			if syncMessage.MsgOrderID != nil {
+				sortOffset = int(syncMessage.GetMsgOrderID() % 1000)
+			}
+
+			handler.HandleMessage(*messageInfo, message, isSyncRead, sortOffset, 0)
 			hasMessages = true
 
 			messageTime := int(messageInfo.Timestamp.Unix())
@@ -1099,6 +1385,7 @@ func (handler *WmEventHandler) HandleHistorySync(historySync *events.HistorySync
 			LOG_TRACE(fmt.Sprintf("Call CWmNewChatsNotify %s muted=%t pinned=%t archived=%t",
 				chatId, isMuted, isPinned, isArchived))
 			CWmNewChatsNotify(handler.connId, chatId, isUnread, BoolToInt(isMuted), BoolToInt(isPinned), BoolToInt(isArchived), lastMessageTime)
+			AddKnownChat(handler.connId, chatId)
 		} else {
 			LOG_TRACE(fmt.Sprintf("Skip CWmNewChatsNotify %s %d", chatId, len(syncMessages)))
 		}
@@ -1208,6 +1495,7 @@ func (handler *WmEventHandler) HandleGroupInfo(groupInfo *events.GroupInfo) {
 	// general
 	timeSent := int(groupInfo.Timestamp.Unix())
 	msgId := strconv.Itoa(timeSent) // group info updates do not have msg id
+	sortOffset := SortOffsetLive
 	fromMe := IsSelfUser(client, senderJidStr)
 	senderId := senderJidStr
 	isSelfChat := IsSelfChat(client, chatId)
@@ -1220,7 +1508,7 @@ func (handler *WmEventHandler) HandleGroupInfo(groupInfo *events.GroupInfo) {
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
 func (handler *WmEventHandler) HandleDeleteChat(deleteChat *events.DeleteChat) {
@@ -1409,6 +1697,21 @@ func (handler *WmEventHandler) HandleSyncContacts() {
 	GetContacts(handler.connId)
 }
 
+func AddNewsletterContact(connId int, newsletter *types.NewsletterMetadata, notify int) {
+	newsletterId := StrFromJid(newsletter.ID)
+	newsletterName := SanitizeName(newsletter.ThreadMeta.Name.Text)
+	if len(newsletterName) == 0 {
+		return
+	}
+
+	newsletterPhone := ""
+	isSelf := BoolToInt(false)
+	isAlias := BoolToInt(false)
+	LOG_TRACE(fmt.Sprintf("Call CWmNewContactsNotify %s %s", newsletterId, newsletterName))
+	CWmNewContactsNotify(connId, newsletterId, newsletterName, newsletterPhone, isSelf, isAlias, notify)
+	AddContactName(connId, newsletterId, newsletterName)
+}
+
 func GetContacts(connId int) {
 	LOG_TRACE(fmt.Sprintf("GetContacts"))
 	CWmSetStatus(connId, FlagFetching)
@@ -1470,7 +1773,8 @@ func GetContacts(connId int) {
 						userIdPhones[userLid] = userIdPhones[userId]
 					}
 				} else {
-					LOG_WARNING(fmt.Sprintf("Skip empty name %s %#v", userId, contactInfo))
+					// whatsmeow keeps contacts removed from the address book, with blank names
+					LOG_DEBUG(fmt.Sprintf("Skip empty name %s", userId))
 				}
 			}
 		}
@@ -1502,7 +1806,7 @@ func GetContacts(connId int) {
 					userIdNames[userId] = name
 					userIdPhones[userId] = ""
 				} else {
-					LOG_WARNING(fmt.Sprintf("Skip empty name %s %#v", userId, contactInfo))
+					LOG_DEBUG(fmt.Sprintf("Skip empty name %s", userId))
 				}
 			}
 		}
@@ -1555,6 +1859,82 @@ func GetContacts(connId int) {
 				AddContactName(connId, userId, name)
 			}
 		}
+
+		// propagate names for chats not named above, ex: business accounts not in address book
+		now := time.Now().Unix()
+		var lookupJids []types.JID
+		var fallbackIds []string
+		for _, chatId := range GetKnownChats(connId) {
+			jid, err := types.ParseJID(chatId)
+			if (err != nil) || (jid.Server != types.DefaultUserServer) || (jid.User == "0") ||
+				IsSelfUser(client, chatId) {
+				continue
+			}
+
+			if _, ok := userIdNames[chatId]; ok {
+				RemoveLookupRetryTime(connId, chatId)
+				continue
+			}
+
+			if now < GetLookupRetryTime(connId, chatId) {
+				fallbackIds = append(fallbackIds, chatId) // looked up recently, without verified name
+			} else {
+				lookupJids = append(lookupJids, jid)
+			}
+		}
+
+		const lookupBatchSize = 100
+		verifiedCount := 0
+		for batchStart := 0; batchStart < len(lookupJids); batchStart += lookupBatchSize {
+			batchEnd := min(batchStart+lookupBatchSize, len(lookupJids))
+			batchJids := lookupJids[batchStart:batchEnd]
+
+			// whatsmeow stores verified business names found, but does not return them
+			_, infoErr := client.GetUserInfo(ctx, batchJids)
+			if infoErr != nil {
+				LOG_WARNING(fmt.Sprintf("get user info failed %#v", infoErr))
+			}
+
+			for _, jid := range batchJids {
+				userId := StrFromJid(jid)
+				name := ""
+				if contactInfo, err := client.Store.Contacts.GetContact(ctx, jid); err == nil {
+					name = SanitizeName(contactInfo.BusinessName)
+				}
+
+				if len(name) == 0 {
+					if infoErr == nil {
+						// retry in 23-37 days, spread to avoid many look ups at the same startup
+						retryTime := now + (23 * 86400) + rand.Int63n(14*86400)
+						SetLookupRetryTime(connId, userId, retryTime)
+					}
+
+					fallbackIds = append(fallbackIds, userId)
+					continue
+				}
+
+				verifiedCount++
+				phone := PhoneFromUserId(userId)
+				isAlias := BoolToInt(false)
+				LOG_TRACE(fmt.Sprintf("Call CWmNewContactsNotify verified %s %s", userId, name))
+				CWmNewContactsNotify(connId, userId, name, phone, BoolToInt(false), isAlias, notify)
+				AddContactName(connId, userId, name)
+			}
+		}
+
+		if len(lookupJids) > 0 {
+			LOG_INFO(fmt.Sprintf("looked up names for %d chats, %d verified", len(lookupJids), verifiedCount))
+		}
+
+		// fall back to phone number, as alias to exclude it from contact list
+		for _, userId := range fallbackIds {
+			phone := PhoneFromUserId(userId)
+			name := "+" + phone
+			isAlias := BoolToInt(true)
+			LOG_TRACE(fmt.Sprintf("Call CWmNewContactsNotify fallback %s %s", userId, name))
+			CWmNewContactsNotify(connId, userId, name, phone, BoolToInt(false), isAlias, notify)
+			AddContactName(connId, userId, name)
+		}
 	}
 
 	// groups
@@ -1578,6 +1958,20 @@ func GetContacts(connId int) {
 			AddContactName(connId, groupId, groupName)
 
 			SetExpiration(connId, groupId, group.GroupEphemeral.DisappearingTimer)
+		}
+	}
+
+	// channels
+	newsletters, newsletterErr := client.GetSubscribedNewsletters(ctx)
+	if newsletterErr != nil {
+		LOG_WARNING(fmt.Sprintf("get subscribed newsletters failed %#v", newsletterErr))
+	} else {
+		for _, newsletter := range newsletters {
+			if newsletter == nil {
+				continue
+			}
+
+			AddNewsletterContact(connId, newsletter, notify)
 		}
 	}
 
@@ -1697,34 +2091,35 @@ func incomingEventTime(evt *events.Message) int64 {
 	return evt.Info.Timestamp.UnixMilli()
 }
 
-func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, liveEventTime int64) {
+func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int, liveEventTime int64) {
 	switch {
 	case msg.Conversation != nil || msg.ExtendedTextMessage != nil:
-		handler.HandleTextMessage(messageInfo, msg, isSyncRead)
+		handler.HandleTextMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.ImageMessage != nil:
-		handler.HandleImageMessage(messageInfo, msg, isSyncRead)
+		handler.HandleImageMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.VideoMessage != nil || msg.PtvMessage != nil:
-		handler.HandleVideoMessage(messageInfo, msg, isSyncRead)
+		handler.HandleVideoMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.AudioMessage != nil:
-		handler.HandleAudioMessage(messageInfo, msg, isSyncRead)
+		handler.HandleAudioMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.DocumentMessage != nil:
-		handler.HandleDocumentMessage(messageInfo, msg, isSyncRead)
+		handler.HandleDocumentMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.StickerMessage != nil:
-		handler.HandleStickerMessage(messageInfo, msg, isSyncRead)
+		handler.HandleStickerMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.TemplateMessage != nil:
-		handler.HandleTemplateMessage(messageInfo, msg, isSyncRead)
+		handler.HandleTemplateMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.ReactionMessage != nil:
+		// reactions carry no timeSent, so they need no sort offset
 		handler.HandleReactionMessage(messageInfo, msg, liveEventTime)
 
 	case msg.ProtocolMessage != nil:
-		handler.HandleProtocolMessage(messageInfo, msg, isSyncRead)
+		handler.HandleProtocolMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.PinInChatMessage != nil:
 		handler.HandlePinInChatMessage(messageInfo, msg)
@@ -1737,13 +2132,13 @@ func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg 
 
 		contactText := FormatContactCards(GetContactCards(contacts))
 		msg.Conversation = &contactText
-		handler.HandleTextMessage(messageInfo, msg, isSyncRead)
+		handler.HandleTextMessage(messageInfo, msg, isSyncRead, sortOffset)
 
 	case msg.SecretEncryptedMessage != nil:
-		handler.HandleSecretEncryptedMessage(messageInfo, msg, isSyncRead, liveEventTime)
+		handler.HandleSecretEncryptedMessage(messageInfo, msg, isSyncRead, sortOffset, liveEventTime)
 
 	default:
-		handler.HandleUnsupportedMessage(messageInfo, msg, isSyncRead)
+		handler.HandleUnsupportedMessage(messageInfo, msg, isSyncRead, sortOffset)
 	}
 
 	// after the message is handled, so a failure here cannot lose it
@@ -1842,7 +2237,7 @@ func (handler *WmEventHandler) ProcessMessageInfo(messageInfo types.MessageInfo)
 	}
 }
 
-func (handler *WmEventHandler) HandleTextMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleTextMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("TextMessage"))
 
 	connId := handler.connId
@@ -1883,10 +2278,10 @@ func (handler *WmEventHandler) HandleTextMessage(messageInfo types.MessageInfo, 
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleImageMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleImageMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("ImageMessage"))
 
 	connId := handler.connId
@@ -1939,10 +2334,10 @@ func (handler *WmEventHandler) HandleImageMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: image", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleVideoMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleVideoMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("VideoMessage"))
 
 	connId := handler.connId
@@ -1999,10 +2394,10 @@ func (handler *WmEventHandler) HandleVideoMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: video", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("AudioMessage"))
 
 	connId := handler.connId
@@ -2051,10 +2446,10 @@ func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: audio", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("DocumentMessage"))
 
 	connId := handler.connId
@@ -2104,10 +2499,10 @@ func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageIn
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: document", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleStickerMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleStickerMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("StickerMessage"))
 
 	connId := handler.connId
@@ -2156,10 +2551,10 @@ func (handler *WmEventHandler) HandleStickerMessage(messageInfo types.MessageInf
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: sticker", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
-func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("TemplateMessage"))
 
 	connId := handler.connId
@@ -2253,7 +2648,7 @@ func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageIn
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: template", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
 func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageInfo, msg *waE2E.Message, liveEventTime int64) {
@@ -2290,7 +2685,7 @@ func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageIn
 	//WmMarkMessageRead(connId, chatId, senderId, reMsgId)
 }
 
-func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	LOG_TRACE(fmt.Sprintf("ProtocolMessage"))
 
 	// get protocol part
@@ -2306,7 +2701,7 @@ func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageIn
 		if editedMsg != nil {
 			newMessageInfo := messageInfo
 			newMessageInfo.ID = protocol.GetKey().GetID()
-			handler.HandleMessage(newMessageInfo, editedMsg, isSyncRead, 0)
+			handler.HandleMessage(newMessageInfo, editedMsg, isSyncRead, sortOffset, 0)
 		} else {
 			LOG_WARNING(fmt.Sprintf("get edited message failed"))
 		}
@@ -2337,7 +2732,7 @@ func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageIn
 	}
 }
 
-func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, liveEventTime int64) {
+func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int, liveEventTime int64) {
 	LOG_TRACE(fmt.Sprintf("SecretEncryptedMessage"))
 
 	connId := handler.connId
@@ -2357,13 +2752,13 @@ func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.Me
 	if originalId != "" {
 		newMessageInfo := messageInfo
 		newMessageInfo.ID = originalId
-		handler.HandleMessage(newMessageInfo, decrypted, isSyncRead, liveEventTime)
+		handler.HandleMessage(newMessageInfo, decrypted, isSyncRead, sortOffset, liveEventTime)
 	} else {
-		handler.HandleMessage(messageInfo, decrypted, isSyncRead, liveEventTime)
+		handler.HandleMessage(messageInfo, decrypted, isSyncRead, sortOffset, liveEventTime)
 	}
 }
 
-func (handler *WmEventHandler) HandleUnsupportedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleUnsupportedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
 	// list from type Message struct in def.pb.go
 	msgType := "Unknown"
 	msgNotify := false
@@ -2569,7 +2964,7 @@ func (handler *WmEventHandler) HandleUnsupportedMessage(messageInfo types.Messag
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
 }
 
 func ResetTypingStatus(connId int, chatId string, userId string, fromMe bool, isSyncRead bool) {
@@ -2771,13 +3166,17 @@ func WmLogin(connId int) int {
 		}
 	} else {
 		timeoutMs = 60000 // 60 sec timeout during setup / qr code scan
+
+		// prompt before connect, so the timeout does not include the user's choice
+		LOG_TRACE(fmt.Sprintf("acquire console"))
+		CWmSetProtocolUiControl(connId, 1)
+
+		qrPath := CWmGetQrPath()
+		authMethod := PromptAuthMethod(connId)
+		usePairingCode := (authMethod == AuthMethodCode)
+		useQrImage := (authMethod == AuthMethodQrImage)
+
 		go func() {
-			hasGUI := HasGUI()
-			usePairingCode := GetConfigOrEnvFlag("USE_PAIRING_CODE")
-
-			LOG_TRACE(fmt.Sprintf("acquire console"))
-			CWmSetProtocolUiControl(connId, 1)
-
 			if usePairingCode {
 				fmt.Printf("\n")
 				fmt.Printf("Open the WhatsApp notification \"Enter code to link new device\" on your phone,\n")
@@ -2815,12 +3214,11 @@ func WmLogin(connId int) int {
 							fmt.Printf("\n")
 						}
 					} else {
-						if hasGUI {
-							qrPath := path + "/tmp/qr.png"
+						if useQrImage {
 							qrcode.WriteFile(evt.Code, qrcode.Medium, 512, qrPath)
 							ShowImage(qrPath)
 						} else {
-							qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
+							ShowQrTerminal(evt.Code)
 						}
 					}
 				} else if evt.Event == whatsmeow.QRChannelEventPasskeyRequest {
@@ -2852,6 +3250,9 @@ func WmLogin(connId int) int {
 					SetState(connId, Disconnected)
 				}
 			}
+
+			// delete temporary image file before another protocol can take the console
+			_ = os.Remove(qrPath)
 
 			LOG_TRACE(fmt.Sprintf("release console"))
 			CWmSetProtocolUiControl(connId, 0)
@@ -2885,9 +3286,6 @@ func WmLogin(connId int) int {
 	}
 	LOG_DEBUG("wait done")
 
-	// delete temporary image file
-	_ = os.Remove(path + "/tmp/qr.png")
-
 	// log error on stdout
 	if GetState(connId) != Connected {
 		LOG_WARNING(fmt.Sprintf("state not connected %#v", GetState(connId)))
@@ -2898,7 +3296,13 @@ func WmLogin(connId int) int {
 		fmt.Printf("\n")
 		if GetState(connId) == Outdated {
 			fmt.Printf("ERROR:\n")
-			fmt.Printf("WhatsApp client is outdated, please update nchat to a newer version. See:\n")
+			if CWmIsUpgradeSupported() {
+				fmt.Printf("WhatsApp client is outdated, please update nchat to a newer version, e.g. using:\n")
+				fmt.Printf("nchat --upgrade\n")
+				fmt.Printf("See also:\n")
+			} else {
+				fmt.Printf("WhatsApp client is outdated, please update nchat to a newer version. See:\n")
+			}
 			fmt.Printf("https://github.com/d99kris/nchat/blob/master/doc/WMOUTDATED.md\n")
 		} else {
 			fmt.Printf("ERROR:\n")
@@ -2995,7 +3399,10 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 
 	// quote context
 	contextInfo := waE2E.ContextInfo{}
-	if len(quotedId) > 0 {
+	if len(quotedId) > 0 && len(quotedSender) == 0 {
+		// an empty participant makes whatsapp notify an unrelated group member
+		LOG_WARNING("skip quote " + quotedId + " without sender")
+	} else if len(quotedId) > 0 {
 		quotedMessage := waE2E.Message{
 			Conversation: &quotedText,
 		}
@@ -3115,16 +3522,26 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 				return -1
 			}
 
+			thumbnail, width, height, seconds := GetVideoThumbnail(filePath)
 			videoMessage := waE2E.VideoMessage{
-				URL:           proto.String(uploaded.URL),
-				DirectPath:    proto.String(uploaded.DirectPath),
-				MediaKey:      uploaded.MediaKey,
-				Mimetype:      proto.String(fileType),
-				FileEncSHA256: uploaded.FileEncSHA256,
-				FileSHA256:    uploaded.FileSHA256,
-				FileLength:    proto.Uint64(uint64(len(data))),
-				GifPlayback:   proto.Bool(true),
-				ContextInfo:   &contextInfo,
+				URL:              proto.String(uploaded.URL),
+				DirectPath:       proto.String(uploaded.DirectPath),
+				MediaKey:         uploaded.MediaKey,
+				Mimetype:         proto.String(fileType),
+				FileEncSHA256:    uploaded.FileEncSHA256,
+				FileSHA256:       uploaded.FileSHA256,
+				FileLength:       proto.Uint64(uint64(len(data))),
+				StreamingSidecar: uploaded.StreamingSidecar,
+				GifPlayback:      proto.Bool(true),
+				JPEGThumbnail:    thumbnail,
+				ContextInfo:      &contextInfo,
+			}
+			if (width > 0) && (height > 0) {
+				videoMessage.Width = proto.Uint32(width)
+				videoMessage.Height = proto.Uint32(height)
+			}
+			if seconds > 0 {
+				videoMessage.Seconds = proto.Uint32(seconds)
 			}
 
 			message.VideoMessage = &videoMessage
@@ -3191,16 +3608,26 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 					return -1
 				}
 
+				thumbnail, width, height, seconds := GetVideoThumbnail(filePath)
 				videoMessage = waE2E.VideoMessage{
-					Caption:       proto.String(text),
-					URL:           proto.String(uploaded.URL),
-					DirectPath:    proto.String(uploaded.DirectPath),
-					MediaKey:      uploaded.MediaKey,
-					Mimetype:      proto.String(fileType),
-					FileEncSHA256: uploaded.FileEncSHA256,
-					FileSHA256:    uploaded.FileSHA256,
-					FileLength:    proto.Uint64(uint64(len(data))),
-					ContextInfo:   &contextInfo,
+					Caption:          proto.String(text),
+					URL:              proto.String(uploaded.URL),
+					DirectPath:       proto.String(uploaded.DirectPath),
+					MediaKey:         uploaded.MediaKey,
+					Mimetype:         proto.String(fileType),
+					FileEncSHA256:    uploaded.FileEncSHA256,
+					FileSHA256:       uploaded.FileSHA256,
+					FileLength:       proto.Uint64(uint64(len(data))),
+					StreamingSidecar: uploaded.StreamingSidecar,
+					JPEGThumbnail:    thumbnail,
+					ContextInfo:      &contextInfo,
+				}
+				if (width > 0) && (height > 0) {
+					videoMessage.Width = proto.Uint32(width)
+					videoMessage.Height = proto.Uint32(height)
+				}
+				if seconds > 0 {
+					videoMessage.Seconds = proto.Uint32(seconds)
 				}
 			}
 
@@ -3234,6 +3661,7 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 					return -1
 				}
 
+				thumbnail, width, height := GetImageThumbnail(data)
 				imageMessage = waE2E.ImageMessage{
 					Caption:       proto.String(text),
 					URL:           proto.String(uploaded.URL),
@@ -3243,7 +3671,12 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 					FileEncSHA256: uploaded.FileEncSHA256,
 					FileSHA256:    uploaded.FileSHA256,
 					FileLength:    proto.Uint64(uint64(len(data))),
+					JPEGThumbnail: thumbnail,
 					ContextInfo:   &contextInfo,
+				}
+				if (width > 0) && (height > 0) {
+					imageMessage.Width = proto.Uint32(width)
+					imageMessage.Height = proto.Uint32(height)
 				}
 			}
 
@@ -3340,7 +3773,7 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 
 		isSyncRead := false
 		handler := GetHandler(connId)
-		handler.HandleMessage(messageInfo, &message, isSyncRead, 0)
+		handler.HandleMessage(messageInfo, &message, isSyncRead, SortOffsetLive, 0)
 	}
 
 	return 0
@@ -3466,7 +3899,8 @@ func WmGetStatus(connId int, userId string) int {
 		return -1
 	}
 
-	// subscribe user presence
+	// subscribe user presence, and remember it for resubscribe after reconnect
+	AddSubscribed(connId, userJid)
 	ctx := context.TODO()
 	err := client.SubscribePresence(ctx, userJid)
 
@@ -3708,29 +4142,7 @@ func WmSendTyping(connId int, chatId string, isTyping int) int {
 	return 0
 }
 
-func WmSendStatus(connId int, isOnline int) int {
-
-	LOG_TRACE("send status " + strconv.Itoa(connId) + ", " + strconv.Itoa(isOnline))
-
-	// sanity check arg
-	if connId == -1 {
-		LOG_WARNING("invalid connId")
-		return -1
-	}
-
-	// get client
-	client := GetClient(connId)
-	if client == nil {
-		LOG_WARNING("client is nil")
-		return -1
-	}
-
-	// bail out if no push name yet
-	if len(client.Store.PushName) == 0 {
-		return -1
-	}
-
-	// set presence
+func SendPresence(connId int, client *whatsmeow.Client, isOnline int) {
 	var presence types.Presence = types.PresenceUnavailable
 	if isOnline == 1 {
 		presence = types.PresenceAvailable
@@ -3748,6 +4160,34 @@ func WmSendStatus(connId int, isOnline int) int {
 			CWmSetStatus(connId, FlagAway)
 		}
 	}
+}
+
+func WmSendStatus(connId int, isOnline int) int {
+
+	LOG_TRACE("send status " + strconv.Itoa(connId) + ", " + strconv.Itoa(isOnline))
+
+	// sanity check arg
+	if connId == -1 {
+		LOG_WARNING("invalid connId")
+		return -1
+	}
+
+	// get client
+	client := GetClient(connId)
+	if client == nil {
+		LOG_WARNING("client is nil")
+		return -1
+	}
+
+	// remember presence for resend after reconnect
+	SetPresence(connId, isOnline)
+
+	// bail out if no push name yet
+	if len(client.Store.PushName) == 0 {
+		return -1
+	}
+
+	SendPresence(connId, client, isOnline)
 
 	return 0
 }

@@ -10,10 +10,11 @@ package main
 // #cgo linux LDFLAGS: -Wl,-unresolved-symbols=ignore-all
 // #cgo darwin LDFLAGS: -Wl,-undefined,dynamic_lookup
 // #include <stdint.h>
+// #include <stdlib.h>
 // extern void WmNewContactsNotify(int p_ConnId, char* p_ChatId, char* p_Name, char* p_Phone, int p_IsSelf, int p_IsAlias, int p_Notify);
 // extern void WmNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived, int p_LastMessageTime);
 // extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
-// extern void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent, int p_IsRead, int p_IsEdited);
+// extern void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent, int p_IsRead, int p_IsEdited, int p_SortOffset);
 // extern void WmNewStatusNotify(int p_ConnId, char* p_UserId, int p_IsOnline, int p_TimeSeen);
 // extern void WmNewTypingNotify(int p_ConnId, char* p_ChatId, char* p_UserId, int p_IsTyping);
 // extern void WmNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsRead);
@@ -31,7 +32,10 @@ package main
 // extern void WmClearStatus(int p_ConnId, int p_Flags);
 // extern int WmAppConfigGetNum(char* p_Param);
 // extern void WmAppConfigSetNum(char* p_Param, int p_Value);
-// extern int WmHasGui();
+// extern int WmPromptAuthMethod(int p_ConnId);
+// extern int WmIsUpgradeSupported();
+// extern char* WmGetQrPath();
+// extern void WmShowImage(char* p_Path);
 // extern void WmLogTrace(char* p_Filename, int p_LineNo, char* p_Message);
 // extern void WmLogDebug(char* p_Filename, int p_LineNo, char* p_Message);
 // extern void WmLogInfo(char* p_Filename, int p_LineNo, char* p_Message);
@@ -42,6 +46,7 @@ import "C"
 import (
 	"path/filepath"
 	"runtime"
+	"unsafe"
 )
 
 //export CWmInit
@@ -82,6 +87,11 @@ func CWmSendMessage(connId int, chatId *C.char, text *C.char, quotedId *C.char, 
 //export CWmGetGroupMembers
 func CWmGetGroupMembers(connId int, chatId *C.char) int {
 	return WmGetGroupMembers(connId, C.GoString(chatId))
+}
+
+//export CWmAddKnownChat
+func CWmAddKnownChat(connId int, chatId *C.char) {
+	AddKnownChat(connId, C.GoString(chatId))
 }
 
 //export CWmGetContacts
@@ -151,8 +161,8 @@ func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string) {
 	C.WmNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson))
 }
 
-func CWmNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int) {
-	C.WmNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.int(timeSent), C.int(isRead), C.int(isEdited))
+func CWmNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int, sortOffset int) {
+	C.WmNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.int(timeSent), C.int(isRead), C.int(isEdited), C.int(sortOffset))
 }
 
 func CWmNewStatusNotify(connId int, userId string, isOnline int, timeSeen int) {
@@ -223,8 +233,22 @@ func CWmAppConfigSetNum(param string, value int) {
 	C.WmAppConfigSetNum(C.CString(param), C.int(value))
 }
 
-func CWmHasGui() int {
-	return int(C.WmHasGui())
+func CWmPromptAuthMethod(connId int) int {
+	return int(C.WmPromptAuthMethod(C.int(connId)))
+}
+
+func CWmIsUpgradeSupported() bool {
+	return C.WmIsUpgradeSupported() != 0
+}
+
+func CWmShowImage(path string) {
+	C.WmShowImage(C.CString(path))
+}
+
+func CWmGetQrPath() string {
+	cstr := C.WmGetQrPath()
+	defer C.free(unsafe.Pointer(cstr))
+	return C.GoString(cstr)
 }
 
 func LOG_TRACE(message string) {

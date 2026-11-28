@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <codecvt>
+#include <cstdlib>
 #include <cstring>
 #include <cwctype>
 #include <fstream>
@@ -21,7 +22,45 @@
 #include <unistd.h>
 
 #include "emojiutil.h"
+#include "termutil.h"
+#include "textwrap.h"
 #include "log.h"
+
+namespace
+{
+  // Display width of character cluster, for text wrap
+  int ClusterWidth(const std::wstring& p_Str, size_t p_Begin, size_t p_End)
+  {
+    // with emoji width enabled, a cluster has a terminal-specific width
+    if (TermUtil::GetProfile().enabled) return TermUtil::GetCluster(p_Str, p_Begin, p_End).width;
+
+    // otherwise each char takes up at least one column
+    int width = 0;
+    for (size_t i = p_Begin; (i < p_End) && (i < p_Str.size()); ++i)
+    {
+      width += std::max(wcwidth(p_Str[i]), 1);
+    }
+
+    return width;
+  }
+
+  // Entry padding after an inserted emoji is kept with the emoji
+  bool ClusterExtend(wchar_t p_Char)
+  {
+    return (p_Char == (wchar_t)EMOJI_PAD);
+  }
+
+  void InitTextWrap()
+  {
+    static const bool inited = []()
+    {
+      TextWrap::SetClusterWidthFunc(ClusterWidth);
+      TextWrap::SetClusterExtendFunc(ClusterExtend);
+      return true;
+    }();
+    (void)inited;
+  }
+}
 
 void StrUtil::DeleteToNextMatch(std::wstring& p_Str, int& p_Pos, int p_Offs, std::wstring p_Chars)
 {
@@ -155,13 +194,78 @@ std::string StrUtil::GetPass()
 
 std::string StrUtil::GetPhoneNumber()
 {
-  std::string str;
-  std::cout << "Enter phone number (ex. +6511111111): ";
-  std::getline(std::cin, str);
-  str.erase(std::remove_if(str.begin(), str.end(),
-                           [](const char& ch) { return !std::isdigit(ch) && (ch != '+'); }),
-            str.end());
-  return str;
+  // returns empty string if valid, otherwise the reason it is not
+  auto checkPhoneNumber = [](const std::string& p_Str) -> std::string
+  {
+    if (p_Str.empty()) return "Phone number is required.";
+
+    if (p_Str[0] != '+') return "Phone number must start with + and country code.";
+
+    if ((p_Str.size() < 2) ||
+        !std::all_of(p_Str.begin() + 1, p_Str.end(), [](const char& ch) {
+      return std::isdigit(static_cast<unsigned char>(ch));
+    }))
+    {
+      return "Phone number may only contain digits after +.";
+    }
+
+    return "";
+  };
+
+  // remove whitespace, e.g. spaces in "+65 1111 1111" or a pasted line ending
+  auto cleanPhoneNumber = [](std::string p_Str)
+  {
+    p_Str.erase(std::remove_if(p_Str.begin(), p_Str.end(),
+                               [](const char& ch) { return std::isspace(static_cast<unsigned char>(ch)); }),
+                p_Str.end());
+    return p_Str;
+  };
+
+  std::string defaultPhoneNumber;
+  const char* envPhoneNumber = getenv("NCHAT_PHONE_NUMBER");
+  if (envPhoneNumber != nullptr)
+  {
+    defaultPhoneNumber = cleanPhoneNumber(envPhoneNumber);
+    if (!checkPhoneNumber(defaultPhoneNumber).empty())
+    {
+      LOG_WARNING("ignoring invalid NCHAT_PHONE_NUMBER \"%s\"", envPhoneNumber);
+      defaultPhoneNumber.clear();
+    }
+  }
+
+  std::cout << "\n";
+  while (true)
+  {
+    if (defaultPhoneNumber.empty())
+    {
+      std::cout << "Phone number (ex. +6511111111): ";
+    }
+    else
+    {
+      std::cout << "Phone number (" << defaultPhoneNumber << "): ";
+    }
+
+    std::string str;
+    if (!std::getline(std::cin, str))
+    {
+      std::cout << "\n";
+      return "";
+    }
+
+    str = cleanPhoneNumber(str);
+    if (str.empty() && !defaultPhoneNumber.empty())
+    {
+      return defaultPhoneNumber;
+    }
+
+    const std::string error = checkPhoneNumber(str);
+    if (error.empty())
+    {
+      return str;
+    }
+
+    std::cout << error << "\n";
+  }
 }
 
 std::string StrUtil::GetProtocolName(const std::string& p_ProfileId)
@@ -172,20 +276,7 @@ std::string StrUtil::GetProtocolName(const std::string& p_ProfileId)
 
 bool StrUtil::GetQuotePrefix(const std::wstring& p_String, std::wstring& p_Prefix, std::wstring& p_Line)
 {
-  std::wsmatch sm;
-  std::wregex re(L"^(( *> *)+)");
-  if (std::regex_search(p_String, sm, re))
-  {
-    p_Prefix = sm.str();
-    p_Line = sm.suffix();
-    return true;
-  }
-  else
-  {
-    p_Prefix.clear();
-    p_Line = p_String;
-    return false;
-  }
+  return TextWrap::GetQuotePrefix(p_String, p_Prefix, p_Line);
 }
 
 bool StrUtil::IsInteger(const std::string& p_Str)
@@ -490,22 +581,100 @@ void StrUtil::Trim(std::string& p_Str)
   }
 }
 
+// Returns the end of the character cluster starting at p_Pos, i.e. the base character
+// followed by any code points modifying or joined to it, which must not be separated.
+size_t StrUtil::GetClusterEnd(const std::wstring& p_Str, size_t p_Pos)
+{
+  InitTextWrap();
+  return TextWrap::GetClusterEnd(p_Str, p_Pos);
+}
+
+// Returns the start of the character cluster containing p_Pos.
+size_t StrUtil::GetClusterStart(const std::wstring& p_Str, size_t p_Pos)
+{
+  if (p_Pos >= p_Str.size()) return p_Str.size();
+
+  const size_t lineStart = (p_Pos > 0) ? p_Str.rfind(L'\n', p_Pos - 1) : std::wstring::npos;
+  size_t pos = (lineStart != std::wstring::npos) ? (lineStart + 1) : 0;
+  while (true)
+  {
+    const size_t end = GetClusterEnd(p_Str, pos);
+    if (end > p_Pos) return pos;
+
+    pos = end;
+  }
+}
+
+// Cursor movement in text entry. With emoji width handling enabled the cursor moves by
+// character clusters (base, variation selector, modifiers, entry emoji padding),
+// otherwise by character, skipping entry emoji padding.
+int StrUtil::NextCursorPos(const std::wstring& p_Str, int p_Pos)
+{
+  const int size = (int)p_Str.size();
+  if (p_Pos >= size) return size;
+
+  if (TermUtil::GetProfile().enabled) return (int)GetClusterEnd(p_Str, std::max(p_Pos, 0));
+
+  int pos = std::min(p_Pos + 1, size);
+  if ((pos < size) && (p_Str.at(pos) == (wchar_t)EMOJI_PAD))
+  {
+    pos = std::min(pos + 1, size);
+  }
+  return pos;
+}
+
+int StrUtil::PrevCursorPos(const std::wstring& p_Str, int p_Pos)
+{
+  if (p_Pos <= 0) return 0;
+
+  if (TermUtil::GetProfile().enabled) return (int)GetClusterStart(p_Str, std::min(p_Pos, (int)p_Str.size()) - 1);
+
+  int pos = std::min(p_Pos, (int)p_Str.size()) - 1;
+  if ((pos > 0) && (p_Str.at(pos) == (wchar_t)EMOJI_PAD))
+  {
+    pos = pos - 1;
+  }
+  return pos;
+}
+
+// Moves a cursor position that is inside a character cluster (or on entry emoji
+// padding) to its start.
+int StrUtil::SnapCursorPos(const std::wstring& p_Str, int p_Pos)
+{
+  if ((p_Pos <= 0) || (p_Pos >= (int)p_Str.size())) return std::max(0, std::min(p_Pos, (int)p_Str.size()));
+
+  if (TermUtil::GetProfile().enabled) return (int)GetClusterStart(p_Str, p_Pos);
+
+  return (p_Str.at(p_Pos) == (wchar_t)EMOJI_PAD) ? (p_Pos - 1) : p_Pos;
+}
+
+// Returns the longest prefix of p_Str with a width of at most p_Len, never
+// splitting a character cluster.
+std::wstring StrUtil::TrimWString(const std::wstring& p_Str, int p_Len)
+{
+  p_Len = std::max(p_Len, 0);
+  int width = 0;
+  size_t pos = 0;
+  while (pos < p_Str.size())
+  {
+    const size_t end = GetClusterEnd(p_Str, pos);
+    width += TermUtil::GetCluster(p_Str, pos, end).width;
+    if (width > p_Len) break;
+
+    pos = end;
+  }
+
+  return p_Str.substr(0, pos);
+}
+
 std::wstring StrUtil::TrimPadWString(const std::wstring& p_Str, int p_Len)
 {
   p_Len = std::max(p_Len, 0);
-  std::wstring str = p_Str;
-  if (WStringWidth(str) > p_Len)
+  std::wstring str = TrimWString(p_Str, p_Len);
+  const int width = WStringWidth(str);
+  if (width < p_Len)
   {
-    str = str.substr(0, p_Len);
-    int subLen = p_Len;
-    while (WStringWidth(str) > p_Len)
-    {
-      str = str.substr(0, --subLen);
-    }
-  }
-  else if (WStringWidth(str) < p_Len)
-  {
-    str = str + std::wstring(p_Len - WStringWidth(str), ' ');
+    str += std::wstring(p_Len - width, ' ');
   }
   return str;
 }
@@ -514,246 +683,26 @@ std::vector<std::wstring> StrUtil::WordWrap(std::wstring p_Text, unsigned p_Line
                                             bool p_ProcessFormatFlowed, bool p_OutputFormatFlowed,
                                             bool p_QuoteWrap, int p_ExpandTabSize)
 {
-  int pos = 0;
-  int wrapLine = 0;
-  int wrapPos = 0;
-  return WordWrap(p_Text, p_LineLength, p_ProcessFormatFlowed, p_OutputFormatFlowed, p_QuoteWrap, p_ExpandTabSize, pos,
-                  wrapLine,
-                  wrapPos);
+  InitTextWrap();
+  return TextWrap::WordWrap(p_Text, p_LineLength, p_ProcessFormatFlowed, p_OutputFormatFlowed,
+                            p_QuoteWrap, p_ExpandTabSize);
 }
 
 std::vector<std::wstring> StrUtil::WordWrap(std::wstring p_Text, unsigned p_LineLength,
                                             bool p_ProcessFormatFlowed, bool p_OutputFormatFlowed,
                                             bool p_QuoteWrap, int p_ExpandTabSize,
-                                            int p_Pos, int& p_WrapLine, int& p_WrapPos)
+                                            int p_Pos, int& p_WrapLine, int& p_WrapPos,
+                                            std::vector<int>* p_LineOffsets /*= nullptr*/)
 {
-  std::vector<std::wstring> lines;
-
-  p_WrapLine = 0;
-  p_WrapPos = 0;
-
-  const unsigned wrapLineLength = p_LineLength - 1; // lines with spaces allowed to width - 1
-  const unsigned overflowLineLength = p_LineLength; // overflowing lines allowed to full width
-
-  if (p_ProcessFormatFlowed)
-  {
-    bool prevLineFlowed = false;
-    std::wstring line;
-    std::wstring prevQuotePrefix;
-    std::wstring quotePrefix;
-    std::wstring prevUnquotedLine;
-    std::wstring unquotedLine;
-    std::wistringstream textss(p_Text);
-    std::wostringstream outss;
-    bool reflowUnquoted = true;
-    while (std::getline(textss, line))
-    {
-      line.erase(std::remove(line.begin(), line.end(), L'\r'), line.end());
-
-      if (!GetQuotePrefix(line, quotePrefix, unquotedLine))
-      {
-        if (reflowUnquoted)
-        {
-          if ((quotePrefix != prevQuotePrefix) || !prevLineFlowed)
-          {
-            outss << L"\n" << line;
-          }
-          else
-          {
-            if (!prevLineFlowed)
-            {
-              outss << L" ";
-            }
-            outss << line;
-          }
-
-          size_t unquotedLen = unquotedLine.size();
-          prevLineFlowed = ((unquotedLen > 0) && (unquotedLine[unquotedLen - 1] == L' '));
-        }
-        else
-        {
-          outss << L"\n" << line;
-        }
-      }
-      else
-      {
-        quotePrefix.erase(std::remove(quotePrefix.begin(), quotePrefix.end(), L' '), quotePrefix.end());
-
-        if (quotePrefix != prevQuotePrefix)
-        {
-          outss << L"\n" << quotePrefix << L" " << unquotedLine;
-        }
-        else
-        {
-          if (unquotedLine.empty())
-          {
-            outss << L"\n" << quotePrefix << L" ";
-          }
-          else
-          {
-            if (prevUnquotedLine.empty())
-            {
-              outss << L"\n" << quotePrefix << L" ";
-            }
-            else
-            {
-              size_t prevUnquotedLen = prevUnquotedLine.size();
-              if (prevUnquotedLine[prevUnquotedLen - 1] != L' ')
-              {
-                outss << L" ";
-              }
-            }
-
-            outss << unquotedLine;
-          }
-        }
-      }
-
-      prevQuotePrefix = quotePrefix;
-      prevUnquotedLine = unquotedLine;
-    }
-
-    p_Text = outss.str().substr(1);
-  }
-
-  if (p_ExpandTabSize > 0)
-  {
-    size_t pos = 0;
-    const std::wstring wsearch = L"\t";
-    while ((pos = p_Text.find(wsearch, pos)) != std::wstring::npos)
-    {
-      size_t lineStart = p_Text.rfind(L'\n', pos);
-      if (lineStart == std::wstring::npos)
-      {
-        lineStart = 0;
-      }
-
-      const size_t tabColumn = pos - lineStart - 1;
-      const int tabSpaces = (p_ExpandTabSize - (tabColumn % p_ExpandTabSize));
-      std::wstring replace(tabSpaces, L' ');
-
-      p_Text.replace(pos, wsearch.length(), replace);
-      pos += replace.length();
-    }
-  }
-
-  if (true)
-  {
-    std::wstring line;
-    std::wistringstream textss(p_Text);
-    const std::wstring flowedSuffix = p_OutputFormatFlowed ? L" " : L"";
-    const size_t quotePrefixMaxLen = p_LineLength / 2;
-
-    while (std::getline(textss, line))
-    {
-      std::wstring linePart = line;
-      std::wstring quotePrefix;
-      std::wstring tmpLine;
-      size_t quotePrefixLen = 0;
-      const bool hasQuotePrefix = p_QuoteWrap && GetQuotePrefix(linePart, quotePrefix, tmpLine);
-
-      if (hasQuotePrefix)
-      {
-        quotePrefix.erase(std::remove(quotePrefix.begin(), quotePrefix.end(), L' '), quotePrefix.end());
-        quotePrefix += L' ';
-        quotePrefixLen = quotePrefix.size();
-        if (quotePrefixLen > quotePrefixMaxLen)
-        {
-          quotePrefix = quotePrefix.substr(quotePrefixLen - quotePrefixMaxLen);
-          quotePrefixLen = quotePrefix.size();
-        }
-        linePart = quotePrefix + tmpLine;
-      }
-
-      while (!linePart.empty() || line.empty()) // Ensure we handle empty lines
-      {
-        unsigned current_width = 0;
-        std::wstring tmpline;
-        size_t last_space = std::wstring::npos;
-        bool lineWrapped = false;
-
-        std::wstring tmpPrefix;
-        if (hasQuotePrefix && !GetQuotePrefix(linePart, tmpPrefix, tmpLine))
-        {
-          linePart = quotePrefix + linePart;
-        }
-
-        for (size_t i = 0; i < linePart.size(); ++i)
-        {
-          wchar_t wc = linePart[i];
-          unsigned char_width = std::max(wcwidth(wc), 1);
-
-          // Track the most recent space for wrapping, ignoring spaces in the quote prefix
-          if ((wc == L' ') && (i >= quotePrefixLen))
-          {
-            last_space = i;
-          }
-
-          // Check if adding this character exceeds the wrap length
-          if (current_width + char_width > wrapLineLength)
-          {
-            if (last_space != std::wstring::npos)
-            {
-              // Wrap at the last space found
-              lines.push_back(linePart.substr(0, last_space) + flowedSuffix);
-              linePart = linePart.substr(last_space + 1);
-            }
-            else
-            {
-              // No space found, hard wrap after current character (single width char) or
-              // before it (double width char). At least one char, to ensure progress.
-              const size_t splitPos = std::max<size_t>(((char_width == 1) ? (i + 1) : i), 1);
-              lines.push_back(linePart.substr(0, splitPos));
-              linePart = linePart.substr(splitPos);
-            }
-
-            // Reset for the next segment of the same original line
-            lineWrapped = true;
-            break;
-          }
-
-          tmpline += wc;
-          current_width += char_width;
-        }
-
-        if (!lineWrapped)
-        {
-          // Add the final remaining part of the line, if we didn't wrap / split the line
-          lines.push_back(linePart);
-          linePart.clear();
-        }
-
-        if (linePart.empty()) break;
-
-        if (line.empty()) break; // Handle original empty lines
-      }
-    }
-  }
-
-  // Update wrap position metadata
-  for (auto& line : lines)
-  {
-    if (p_Pos > 0)
-    {
-      int lineLength = std::min((unsigned)line.size() + 1, overflowLineLength);
-      if (lineLength <= p_Pos)
-      {
-        p_Pos -= lineLength;
-        ++p_WrapLine;
-      }
-      else
-      {
-        p_WrapPos = p_Pos;
-        p_Pos = 0;
-      }
-    }
-  }
-
-  return lines;
+  InitTextWrap();
+  return TextWrap::WordWrap(p_Text, p_LineLength, p_ProcessFormatFlowed, p_OutputFormatFlowed,
+                            p_QuoteWrap, p_ExpandTabSize, p_Pos, p_WrapLine, p_WrapPos, p_LineOffsets);
 }
 
 int StrUtil::WStringWidth(const std::wstring& p_WStr)
 {
+  if (TermUtil::GetProfile().enabled) return TermUtil::StringWidth(p_WStr);
+
   int width = wcswidth(p_WStr.c_str(), p_WStr.size());
   return (width != -1) ? width : p_WStr.size();
 }

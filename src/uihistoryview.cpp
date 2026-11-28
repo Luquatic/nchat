@@ -1,6 +1,6 @@
 // uihistoryview.cpp
 //
-// Copyright (c) 2019-2025 Kristofer Berggren
+// Copyright (c) 2019-2026 Kristofer Berggren
 // All rights reserved.
 //
 // nchat is distributed under the MIT license, see LICENSE for details.
@@ -20,6 +20,7 @@
 #include "timeutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
+#include "uidrawutil.h"
 #include "uimodel.h"
 
 UiHistoryView::UiHistoryView(const UiViewParams& p_Params)
@@ -49,7 +50,7 @@ UiHistoryView::UiHistoryView(const UiViewParams& p_Params)
     static int colorPairTextRecv = UiColorConfig::GetColorPair("history_text_recv_color");
     werase(m_Win);
     wbkgd(m_Win, attributeTextNormal | colorPairTextRecv | ' ');
-    wrefresh(m_Win);
+    wnoutrefresh(m_Win);
   }
 }
 
@@ -76,6 +77,9 @@ void UiHistoryView::Draw()
   static int colorPairTextAttachment = UiColorConfig::GetColorPair("history_text_attachment_color");
   static int attributeTextNormal = UiColorConfig::GetAttribute("history_text_attr");
   static int attributeTextSelected = UiColorConfig::GetAttribute("history_text_attr_selected");
+  static bool hasColorTextSelected = UiColorConfig::HasColor("history_text_color_selected");
+  static int colorPairTextSelected =
+    hasColorTextSelected ? UiColorConfig::GetColorPair("history_text_color_selected") : 0;
 
   static int colorPairNameSent = UiColorConfig::GetColorPair("history_name_sent_color");
   static int colorPairNameRecv = UiColorConfig::GetColorPair("history_name_recv_color");
@@ -135,6 +139,9 @@ void UiHistoryView::Draw()
     int attributeText = isSelectedMessage ? attributeTextSelected : attributeTextNormal;
     int colorPairText = [&]()
     {
+      // selected color takes precedence over sent/recv/usercolor for the selected message
+      if (isSelectedMessage && hasColorTextSelected) return colorPairTextSelected;
+
       if (msg.isOutgoing) return colorPairTextSent;
 
       if (msg.senderId == currentChat.second) return colorPairTextRecv;
@@ -384,14 +391,22 @@ void UiHistoryView::Draw()
     const int maxMessageLines = (m_PaddedH - 1);
     if (firstMessage && ((int)wlines.size() > maxMessageLines))
     {
-      wlines.resize(maxMessageLines - 1);
-      wlines.push_back(L"[...]");
+      wlines.resize(maxMessageLines);
+      if (!wlines.empty()) wlines.back() = L"[...]";
       reactionLines = 0;
     }
 
     int attributeName = isSelectedMessage ? attributeNameSelected : attributeNameNormal;
     int colorPairName = [&]()
     {
+      // selected color takes precedence over sent/recv/usercolor for the selected message
+      static bool hasColorSelected = UiColorConfig::HasColor("history_name_color_selected");
+      if (isSelectedMessage && hasColorSelected)
+      {
+        static int colorPairSelected = UiColorConfig::GetColorPair("history_name_color_selected");
+        return colorPairSelected;
+      }
+
       if (msg.isOutgoing) return colorPairNameSent;
 
       if (msg.senderId == currentChat.second) return colorPairNameRecv;
@@ -468,11 +483,11 @@ void UiHistoryView::Draw()
 
       int lineAttribute = attributeText;
       int lineColorPair = colorPairText;
-      if (isAttachment)
+      if (isAttachment && !(isSelectedMessage && hasColorTextSelected))
       {
         lineColorPair = colorPairTextAttachment;
       }
-      else if (isQuote)
+      else if (isQuote && !(isSelectedMessage && hasColorTextSelected))
       {
         lineColorPair = colorPairTextQuoted;
       }
@@ -502,7 +517,7 @@ void UiHistoryView::Draw()
       if (!isImage)
       {
         const std::wstring wdisp = isReaction ? *wline : StrUtil::TrimPadWString(*wline, lineWidth);
-        mvwaddnwstr(m_PaddedWin, y, messageX, wdisp.c_str(), std::min((int)wdisp.size(), lineWidth));
+        if (lineWidth > 0) UiDrawUtil::AddWStr(m_PaddedWin, y, messageX, wdisp, lineWidth);
       }
 
       if (!isImage)
@@ -523,7 +538,7 @@ void UiHistoryView::Draw()
     {
       mvwhline(m_PaddedWin, y, 0, ' ' | attributeName | colorPairName, m_PaddedW);
     }
-    mvwaddnwstr(m_PaddedWin, y, headerX, wdisp.c_str(), std::min((int)wdisp.size(), headerWidth));
+    if (headerWidth > 0) UiDrawUtil::AddWStr(m_PaddedWin, y, headerX, wdisp, headerWidth);
 
     wattroff(m_PaddedWin, attributeName | colorPairName);
 
@@ -536,7 +551,7 @@ void UiHistoryView::Draw()
     firstMessage = false;
   }
 
-  wrefresh(m_PaddedWin);
+  wnoutrefresh(m_PaddedWin);
 
   if (getenv("KITTY_WINDOW_ID") != nullptr)
   {
@@ -545,8 +560,12 @@ void UiHistoryView::Draw()
   const bool dialogActive = m_Model->GetListDialogActiveLocked() ||
     m_Model->GetFileListDialogActiveLocked() || m_Model->GetMessageDialogActiveLocked();
 
-  if (!dialogActive)
+  if (!dialogActive && !imagePlacements.empty())
   {
+    // Raw image output must follow its backing cells. Restore the terminal
+    // cursor afterward so that it stays in sync with curses.
+    doupdate();
+    printf("\0337");
     for (const auto& placement : imagePlacements)
     {
       auto imageIt = m_ImageData.find(placement.cacheKey);
@@ -558,6 +577,7 @@ void UiHistoryView::Draw()
       printf("\033[%d;%dH", placement.y + 1, mediaX + 1);
       fwrite(image.output.data(), 1, image.output.size(), stdout);
     }
+    printf("\0338");
   }
   fflush(stdout);
 }

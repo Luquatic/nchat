@@ -11,8 +11,9 @@
 
 UiScreen::UiScreen()
 {
-  wclear(stdscr);
-  wrefresh(stdscr);
+  // Erase without flushing; the following view draws then only update changed cells, avoiding a blank-screen flicker
+  werase(stdscr);
+  wnoutrefresh(stdscr);
   getmaxyx(stdscr, m_H, m_W);
 }
 

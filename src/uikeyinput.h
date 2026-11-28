@@ -22,6 +22,8 @@ public:
   static void CancelPastes();
   static uint64_t GetPasteContext();
   static int GetWch(wint_t* p_Wch);
+  static void EnableMetaSendsEsc();
+  static void RestoreMetaSendsEsc();
 
 private:
   static wint_t m_PasteKey;

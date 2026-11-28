@@ -54,6 +54,25 @@
 // ---------------------------------------------------------------------
 namespace
 {
+  int VimAdvance(const std::wstring& s, int pos, int count)
+  {
+    while ((count-- > 0) && (pos < (int)s.size())) pos = StrUtil::NextCursorPos(s, pos);
+    return pos;
+  }
+
+  void VimReplace(std::wstring& s, int& pos, int count, wchar_t ch)
+  {
+    int end = pos;
+    int replaced = 0;
+    while ((replaced < count) && (end < (int)s.size()))
+    {
+      end = StrUtil::NextCursorPos(s, end);
+      ++replaced;
+    }
+    s.replace(pos, end - pos, replaced, ch);
+    pos += replaced - 1;
+  }
+
   // 0 = whitespace, 1 = word char (alnum/_), 2 = punctuation
   int VimCharClass(wchar_t c)
   {
@@ -169,7 +188,7 @@ namespace
       if (s[i] == L'\n') break;
       if (s[i] == c)
       {
-        if (till) return i + 1;
+        if (till) return StrUtil::NextCursorPos(s, i);
         return i;
       }
     }
@@ -477,6 +496,7 @@ void UiModel::Impl::TerminalControlPause()
   m_TermCols = COLS;
   UiKeyInput::SetPasteEvents(false);
   printf("\033[?1004l"); // disable terminal focus in/out event
+  UiKeyInput::RestoreMetaSendsEsc();
   fflush(stdout);
   endwin();
 }
@@ -485,6 +505,7 @@ void UiModel::Impl::TerminalControlResume()
 {
   refresh();
   printf("\033[?1004h"); // enable terminal focus in/out event
+  UiKeyInput::EnableMetaSendsEsc();
   fflush(stdout);
   wint_t key = 0;
   while (UiKeyInput::GetWch(&key) != ERR)
@@ -597,6 +618,7 @@ void UiModel::Impl::SendMessage()
     SetSelectMessageActive(false);
   }
 
+  AddPendingSend(profileId, chatId, sendMessageRequest->chatMessage.text, entryStr, false /*p_IsCaption*/);
   SendProtocolRequest(profileId, sendMessageRequest);
 
   ResetVimEdit();
@@ -695,11 +717,7 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
 
           stepsBack = std::min(stepsBack, width);
           entryPos = NumUtil::Bound(0, entryPos - stepsBack, (int)entryStr.size());
-
-          if ((entryPos < (int)entryStr.size()) && (entryStr.at(entryPos) == (wchar_t)EMOJI_PAD))
-          {
-            entryPos = NumUtil::Bound(0, entryPos - 1, (int)entryStr.size());
-          }
+          entryPos = StrUtil::SnapCursorPos(entryStr, entryPos);
         }
         else
         {
@@ -757,11 +775,7 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
 
         stepsForward = std::min(stepsForward, width);
         entryPos = NumUtil::Bound(0, entryPos + stepsForward, (int)entryStr.size());
-
-        if ((entryPos < (int)entryStr.size()) && (entryStr.at(entryPos) == (wchar_t)EMOJI_PAD))
-        {
-          entryPos = NumUtil::Bound(0, entryPos - 1, (int)entryStr.size());
-        }
+        entryPos = StrUtil::SnapCursorPos(entryStr, entryPos);
       }
     }
 
@@ -769,30 +783,19 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
   }
   else if (p_Key == keyLeft)
   {
-    entryPos = NumUtil::Bound(0, entryPos - 1, (int)entryStr.size());
-    if ((entryPos < (int)entryStr.size()) && (entryStr.at(entryPos) == (wchar_t)EMOJI_PAD))
-    {
-      entryPos = NumUtil::Bound(0, entryPos - 1, (int)entryStr.size());
-    }
+    entryPos = StrUtil::PrevCursorPos(entryStr, entryPos);
   }
   else if (p_Key == keyRight)
   {
-    entryPos = NumUtil::Bound(0, entryPos + 1, (int)entryStr.size());
-    if ((entryPos < (int)entryStr.size()) && (entryStr.at(entryPos) == (wchar_t)EMOJI_PAD))
-    {
-      entryPos = NumUtil::Bound(0, entryPos + 1, (int)entryStr.size());
-    }
+    entryPos = StrUtil::NextCursorPos(entryStr, entryPos);
   }
   else if ((p_Key == keyBackspace) || (p_Key == keyBackspaceAlt))
   {
     if (entryPos > 0)
     {
-      bool wasPad = (entryStr.at(entryPos - 1) == (wchar_t)EMOJI_PAD);
-      entryStr.erase(--entryPos, 1);
-      if (wasPad)
-      {
-        entryStr.erase(--entryPos, 1);
-      }
+      const int prevPos = StrUtil::PrevCursorPos(entryStr, entryPos);
+      entryStr.erase(prevPos, entryPos - prevPos);
+      entryPos = prevPos;
       SetTyping(profileId, chatId, true);
     }
   }
@@ -800,11 +803,8 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
   {
     if (entryPos < (int)entryStr.size())
     {
-      entryStr.erase(entryPos, 1);
-      if ((entryPos < (int)entryStr.size()) && (entryStr.at(entryPos) == (wchar_t)EMOJI_PAD))
-      {
-        entryStr.erase(entryPos, 1);
-      }
+      const int nextPos = StrUtil::NextCursorPos(entryStr, entryPos);
+      entryStr.erase(entryPos, nextPos - entryPos);
       SetTyping(profileId, chatId, true);
     }
   }
@@ -1135,8 +1135,10 @@ int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Co
 
   switch (p_Motion)
   {
-    case L'h': t = UiVimMotion::Left(s, pos, reps, EMOJI_PAD); break;
-    case L'l': t = UiVimMotion::Right(s, pos, reps, EMOJI_PAD); break;
+    case L'h':
+      for (int i = 0; (i < reps) && (t > 0); ++i) t = StrUtil::PrevCursorPos(s, t);
+      break;
+    case L'l': t = VimAdvance(s, pos, reps); break;
     case L'0': t = VimLineStart(s, pos); break;
     case L'^': t = VimFirstNonBlank(s, pos); break;
     case L'$':
@@ -1197,7 +1199,7 @@ int UiModel::Impl::VimComputeMotion(wint_t p_Motion, wint_t p_FindChar, int p_Co
   }
 
   if (t < 0) { p_Valid = false; t = pos; }
-  return t;
+  return StrUtil::SnapCursorPos(s, t);
 }
 
 void UiModel::Impl::VimExpandLinewise(int& p_From, int& p_To)
@@ -1216,15 +1218,15 @@ void UiModel::Impl::VimApplyOperator(wint_t p_Op, int p_From, int p_To, bool p_I
   int& pos = m_EntryPos[m_CurrentChat.first][m_CurrentChat.second];
   int n = (int)s.size();
 
-  int lo = std::min(p_From, p_To);
-  int hi = std::max(p_From, p_To);
+  int lo = StrUtil::SnapCursorPos(s, std::min(p_From, p_To));
+  int hi = StrUtil::SnapCursorPos(s, std::max(p_From, p_To));
   if (p_Linewise)
   {
     VimExpandLinewise(lo, hi);
   }
   else if (p_Inclusive)
   {
-    hi = std::min(n, hi + 1);
+    hi = StrUtil::NextCursorPos(s, hi);
   }
   lo = std::max(0, lo);
   hi = std::min(n, hi);
@@ -1371,7 +1373,7 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
         wchar_t c = s[pos];
         if ((c >= L'a') && (c <= L'z')) s[pos] = (wchar_t)(c - L'a' + L'A');
         else if ((c >= L'A') && (c <= L'Z')) s[pos] = (wchar_t)(c - L'A' + L'a');
-        pos = std::min((int)s.size(), pos + 1);
+        pos = StrUtil::NextCursorPos(s, pos);
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
       }
       UpdateEntry();
@@ -1381,9 +1383,7 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
       if ((pos < n) && (lc.replaceChar != 0))
       {
         BeginVimEdit();
-        int rep = std::min(count, n - pos);
-        for (int i = 0; i < rep; ++i) s[pos + i] = (wchar_t)lc.replaceChar;
-        pos = pos + rep - 1;
+        VimReplace(s, pos, count, (wchar_t)lc.replaceChar);
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
         UpdateEntry();
         CommitVimEdit();
@@ -1398,9 +1398,9 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
           BeginVimEdit();
           for (int i = 0; i < count; ++i)
           {
-            int ins = std::min((int)s.size(), pos + 1);
+            int ins = StrUtil::NextCursorPos(s, pos);
             s.insert(ins, m_VimRegister);
-            pos = ins + (int)m_VimRegister.size() - 1;
+            pos = StrUtil::PrevCursorPos(s, ins + (int)m_VimRegister.size());
           }
           CommitVimEdit();
         }
@@ -1418,7 +1418,7 @@ void UiModel::Impl::VimRepeatLast(int p_Count)
           for (int i = 0; i < count; ++i)
           {
             s.insert(pos, m_VimRegister);
-            pos = pos + (int)m_VimRegister.size() - 1;
+            pos = StrUtil::PrevCursorPos(s, pos + (int)m_VimRegister.size());
           }
           CommitVimEdit();
         }
@@ -1576,9 +1576,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     if ((entryPos < n) && (p_Key >= 32 || p_Key == L'\n' || p_Key == L'\t'))
     {
       BeginVimEdit();
-      int rep = std::min(count, n - entryPos);
-      for (int i = 0; i < rep; ++i) entryStr[entryPos + i] = (wchar_t)p_Key;
-      entryPos = entryPos + rep - 1;
+      VimReplace(entryStr, entryPos, count, (wchar_t)p_Key);
       SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
       UpdateEntry();
       m_VimLast = VimLastChange{L'r', count, p_Key, 0, 0, false, 0, 0};
@@ -1602,7 +1600,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     {
       const UiVimSelectionRange range = UiVimWholeBufferRange(entryStr);
       m_VimVisualAnchor = range.first;
-      entryPos = range.last;
+      entryPos = StrUtil::SnapCursorPos(entryStr, range.last);
       m_View->SetStatusDirty(true);
       UpdateEntry();
       return;
@@ -1642,7 +1640,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       if (wasVisual)
       {
         m_VimVisualAnchor = lo;
-        entryPos = hi - 1;
+        entryPos = StrUtil::PrevCursorPos(entryStr, hi);
         m_View->SetStatusDirty(true);
         UpdateEntry();
       }
@@ -1966,7 +1964,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         wchar_t c = entryStr[entryPos];
         if ((c >= L'a') && (c <= L'z')) entryStr[entryPos] = (wchar_t)(c - L'a' + L'A');
         else if ((c >= L'A') && (c <= L'Z')) entryStr[entryPos] = (wchar_t)(c - L'A' + L'a');
-        entryPos = std::min((int)entryStr.size(), entryPos + 1);
+        entryPos = StrUtil::NextCursorPos(entryStr, entryPos);
         SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
       }
       UpdateEntry();
@@ -1980,9 +1978,9 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         if (!m_VimRegister.empty())
         {
           BeginVimEdit();
-          int ins = std::min(n, entryPos + 1);
+          int ins = StrUtil::NextCursorPos(entryStr, entryPos);
           entryStr.insert(ins, m_VimRegister);
-          entryPos = ins + (int)m_VimRegister.size() - 1;
+          entryPos = StrUtil::PrevCursorPos(entryStr, ins + (int)m_VimRegister.size());
           SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
           UpdateEntry();
           CommitVimEdit();
@@ -1998,7 +1996,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         {
           BeginVimEdit();
           entryStr.insert(entryPos, m_VimRegister);
-          entryPos = entryPos + (int)m_VimRegister.size() - 1;
+          entryPos = StrUtil::PrevCursorPos(entryStr, entryPos + (int)m_VimRegister.size());
           SetTyping(m_CurrentChat.first, m_CurrentChat.second, true);
           UpdateEntry();
           CommitVimEdit();
@@ -2028,7 +2026,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       break;
     case L'a':
       BeginVimEdit();
-      entryPos = std::min(n, entryPos + 1);
+      entryPos = StrUtil::NextCursorPos(entryStr, entryPos);
       SetVimInsertMode(true);
       UpdateEntry();
       break;
@@ -2064,7 +2062,7 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
     case L's': // substitute char(s): delete count chars under cursor + insert
       {
         BeginVimEdit();
-        int del = std::min(count, n - entryPos);
+        int del = VimAdvance(entryStr, entryPos, count) - entryPos;
         if (del > 0)
         {
           m_VimRegister = entryStr.substr(entryPos, del);
@@ -2977,7 +2975,6 @@ void UiModel::Impl::TransferFile(const std::vector<std::string>& p_FilePaths)
 
       FileInfo fileInfo;
       fileInfo.filePath = filePath;
-      fileInfo.fileType = FileUtil::GetMimeType(filePath);
 
       std::shared_ptr<SendMessageRequest> sendMessageRequest =
         std::make_shared<SendMessageRequest>();
@@ -2994,6 +2991,7 @@ void UiModel::Impl::TransferFile(const std::vector<std::string>& p_FilePaths)
           int& entryPos = m_EntryPos[profileId][chatId];
 
           sendMessageRequest->chatMessage.text = EntryStrToSendStr(entryStr);
+          AddPendingSend(profileId, chatId, sendMessageRequest->chatMessage.text, entryStr, true /*p_IsCaption*/);
 
           ResetVimEdit();
           entryStr.clear();
@@ -3517,6 +3515,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         std::shared_ptr<SendMessageNotify> sendMessageNotify = std::static_pointer_cast<SendMessageNotify>(
           p_ServiceMessage);
         LOG_TRACE(sendMessageNotify->success ? "send ok" : "send failed");
+        HandleSendResult(profileId, sendMessageNotify);
       }
       break;
 
@@ -3862,6 +3861,14 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
         m_EntryStr[profileId].erase(chatId);
         m_EntryPos[profileId].erase(chatId);
+        auto failedDraft = m_FailedDraftsDuringEdit.find({ profileId, chatId });
+        if (failedDraft != m_FailedDraftsDuringEdit.end())
+        {
+          std::wstring& draft = m_FailedDraftsDuringEdit[{ profileId, newChatId }];
+          if (!draft.empty()) draft += L"\n";
+          draft += failedDraft->second;
+          m_FailedDraftsDuringEdit.erase(failedDraft);
+        }
 
         // reset message state, to fetch merged messages from cache
         for (const std::string& id : { chatId, newChatId })
@@ -3886,6 +3893,42 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
         SortChats();
         OnCurrentChatChanged();
+      }
+      break;
+
+    case ResetChatHistoryNotifyType:
+      {
+        std::shared_ptr<ResetChatHistoryNotify> resetChatHistoryNotify =
+          std::static_pointer_cast<ResetChatHistoryNotify>(p_ServiceMessage);
+        const std::string& chatId = resetChatHistoryNotify->chatId;
+        if (!m_MessageVec[profileId].count(chatId) || m_MessageVec[profileId][chatId].empty()) break;
+
+        LOG_TRACE("chat history reset %s", chatId.c_str());
+
+        // reset message state, to fetch messages anew as held ones may not be contiguous with
+        // following new messages
+        m_MessageVec[profileId].erase(chatId);
+        m_Messages[profileId].erase(chatId);
+        m_MessageOffset[profileId].erase(chatId);
+        m_MessageOffsetStack[profileId].erase(chatId);
+        m_MessageSelectionOffset[profileId].erase(chatId);
+        m_MsgFromIdsRequested[profileId].erase(chatId);
+        m_FetchedAllCache[profileId].erase(chatId);
+        m_OldestMessageId[profileId].erase(chatId);
+        m_OldestMessageTime[profileId].erase(chatId);
+
+        if ((m_CurrentChat.first == profileId) && (m_CurrentChat.second == chatId))
+        {
+          SetSelectMessageActive(false);
+          UpdateHistory();
+          RequestMessagesCurrentChat();
+        }
+
+        const std::pair<std::string, std::string>& nextChat = GetNextChat();
+        if ((nextChat.first == profileId) && (nextChat.second == chatId))
+        {
+          RequestMessagesNextChat();
+        }
       }
       break;
 
@@ -5295,7 +5338,13 @@ void UiModel::Impl::Clear()
 
   ResetVimEdit();
   entryStr.clear();
-  entryPos = 0;
+  auto failedDraft = m_FailedDraftsDuringEdit.find(m_CurrentChat);
+  if (failedDraft != m_FailedDraftsDuringEdit.end())
+  {
+    entryStr.swap(failedDraft->second);
+    m_FailedDraftsDuringEdit.erase(failedDraft);
+  }
+  entryPos = (int)entryStr.size();
 
   UpdateEntry();
 }
@@ -5387,7 +5436,9 @@ void UiModel::Impl::SaveEditMessage()
   std::string chatId = m_CurrentChat.second;
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
   const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  const ChatMessage& chatMessage = messages.at(m_EditMessageId);
+  const auto original = messages.find(m_EditMessageId);
+  if (original == messages.end()) return; // history may be reloading
+  const ChatMessage& chatMessage = original->second;
 
   if (entryStr.empty()) return;
 
@@ -5399,12 +5450,15 @@ void UiModel::Impl::SaveEditMessage()
   // copy original message (time sent, quote id, etc)
   editMessageRequest->chatMessage = chatMessage;
 
-  // prepare a new FileInfo struct if original message has a file
-  if (!chatMessage.fileInfo.empty())
+  // quote text and sender are not cached for all protocols, fill them from the quoted message if loaded
+  if (!chatMessage.quotedId.empty() && chatMessage.quotedSender.empty())
   {
-    FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(chatMessage.fileInfo);
-    fileInfo.fileType = FileUtil::GetMimeType(fileInfo.filePath);
-    editMessageRequest->chatMessage.fileInfo = ProtocolUtil::FileInfoToHex(fileInfo);
+    auto quotedMessage = messages.find(chatMessage.quotedId);
+    if (quotedMessage != messages.end())
+    {
+      editMessageRequest->chatMessage.quotedText = quotedMessage->second.text;
+      editMessageRequest->chatMessage.quotedSender = quotedMessage->second.senderId;
+    }
   }
 
   // update text content
@@ -5427,6 +5481,120 @@ void UiModel::Impl::OnKeyCancel()
   }
 
   Clear();
+}
+
+std::string UiModel::Impl::GetSendBlockedReason()
+{
+  if (!IsCurrentChatSet()) return "";
+
+  const std::string& profileId = m_CurrentChat.first;
+  const std::string& chatId = m_CurrentChat.second;
+  if (m_EntryStr[profileId][chatId].empty()) return "";
+
+  if (GetEditMessageActive() && !m_Messages[profileId][chatId].count(m_EditMessageId))
+  {
+    return "Cannot save edit while the original message is unavailable.";
+  }
+
+  // protocols without offline send support fail when offline, block send instead
+  if (!Status::IsOnline(profileId) && !HasProtocolFeature(profileId, FeatureOfflineSend))
+  {
+    return "Cannot send while offline.";
+  }
+
+  // one text message in flight per profile, as protocol requests are sequential and later ones fail too
+  if (!GetEditMessageActive())
+  {
+    const std::vector<PendingSend>& pendingSends = m_PendingSends[profileId];
+    const bool isSending = std::any_of(pendingSends.begin(), pendingSends.end(),
+                                       [&](const PendingSend& p_PendingSend)
+    {
+      return !p_PendingSend.isCaption;
+    });
+    if (isSending)
+    {
+      return "Cannot send while previous message is sending.";
+    }
+  }
+
+  return "";
+}
+
+void UiModel::Impl::AddPendingSend(const std::string& p_ProfileId, const std::string& p_ChatId,
+                                   const std::string& p_SendStr, const std::wstring& p_EntryStr, bool p_IsCaption)
+{
+  if (p_SendStr.empty()) return;
+
+  // keep entry text until send result is known, to restore it if send fails
+  m_PendingSends[p_ProfileId].push_back(PendingSend{ p_ChatId, p_SendStr, p_EntryStr, p_IsCaption });
+}
+
+void UiModel::Impl::HandleSendResult(const std::string& p_ProfileId,
+                                     std::shared_ptr<SendMessageNotify> p_SendMessageNotify)
+{
+  const std::string& chatId = p_SendMessageNotify->chatId;
+  const std::string& sendStr = p_SendMessageNotify->chatMessage.text;
+  if (sendStr.empty()) return;
+
+  std::vector<PendingSend>& pendingSends = m_PendingSends[p_ProfileId];
+  auto it = std::find_if(pendingSends.begin(), pendingSends.end(), [&](const PendingSend& p_PendingSend)
+  {
+    return (p_PendingSend.chatId == chatId) && (p_PendingSend.sendStr == sendStr);
+  });
+  if (it == pendingSends.end()) return; // not from entry, e.g. forwarded message
+
+  const std::wstring failedStr = it->entryStr;
+  pendingSends.erase(it);
+  if (p_SendMessageNotify->success) return;
+
+  std::wstring& entryStr = m_EntryStr[p_ProfileId][chatId];
+  int& entryPos = m_EntryPos[p_ProfileId][chatId];
+  const bool isEditing = GetEditMessageActive() && (m_CurrentChat == std::make_pair(p_ProfileId, chatId));
+  if (isEditing)
+  {
+    // Preserve the active edit; Clear restores the failed draft on save or cancel.
+    LOG_WARNING("send failed, keeping draft until edit ends");
+    std::wstring& draft = m_FailedDraftsDuringEdit[m_CurrentChat];
+    if (!draft.empty()) draft += L"\n";
+    draft += failedStr;
+  }
+  else if (entryStr.empty())
+  {
+    LOG_WARNING("send failed, text restored to entry");
+    m_VimEditHistory.Reset(p_ProfileId, chatId);
+    entryStr = failedStr;
+    entryPos = (int)entryStr.size();
+  }
+  else
+  {
+    LOG_WARNING("send failed, text restored to start of entry");
+    m_VimEditHistory.Reset(p_ProfileId, chatId);
+    entryStr = failedStr + L"\n" + entryStr;
+    entryPos += (int)failedStr.size() + 1;
+  }
+
+  UpdateEntry();
+
+  const std::string chatName = GetContactName(p_ProfileId, chatId) + GetProfileSuffix(p_ProfileId);
+  if (std::find(m_SendFailedChatNames.begin(), m_SendFailedChatNames.end(), chatName) ==
+      m_SendFailedChatNames.end())
+  {
+    m_SendFailedChatNames.push_back(chatName);
+  }
+}
+
+std::string UiModel::Impl::TakeSendFailedText()
+{
+  if (m_SendFailedChatNames.empty()) return "";
+
+  std::string chatNames;
+  for (const auto& chatName : m_SendFailedChatNames)
+  {
+    chatNames += (chatNames.empty() ? "" : ", ") + chatName;
+  }
+
+  m_SendFailedChatNames.clear();
+  return "Message to " + chatNames + " failed to send. Draft text has been kept.";
 }
 
 std::string UiModel::Impl::EntryStrToSendStr(const std::wstring& p_EntryStr)
@@ -6023,15 +6191,8 @@ void UiModel::Impl::PerformForwardMessage(const std::pair<std::string, std::stri
   std::shared_ptr<SendMessageRequest> sendMessageRequest =
     std::make_shared<SendMessageRequest>();
 
-  // prepare a new FileInfo struct if original message has a file
-  if (!message.fileInfo.empty())
-  {
-    FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(message.fileInfo);
-    fileInfo.fileType = FileUtil::GetMimeType(fileInfo.filePath);
-    sendMessageRequest->chatMessage.fileInfo = ProtocolUtil::FileInfoToHex(fileInfo);
-  }
-
-  // copy text and use selected chat
+  // copy file, text and use selected chat
+  sendMessageRequest->chatMessage.fileInfo = message.fileInfo;
   sendMessageRequest->chatMessage.text = message.text;
   sendMessageRequest->chatId = p_Chat.second;
 
@@ -6554,8 +6715,7 @@ void UiModel::KeyHandler(wint_t p_Key)
   }
   else if (p_Key == keySendMsg)
   {
-    std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    GetImpl().OnKeySendMsg();
+    OnKeySendMsg();
   }
   else if (p_Key == keyExtEdit)
   {
@@ -6715,7 +6875,17 @@ bool UiModel::Process()
     GetImpl().HandleProtocolUiControlEnd();
   }
 
-  return GetImpl().Process();
+  const bool rv = GetImpl().Process();
+  const std::string sendFailedText = GetImpl().TakeSendFailedText();
+  lock.unlock();
+
+  // Open modal dialog without model mutex held
+  if (!sendFailedText.empty())
+  {
+    MessageDialog("Warning", sendFailedText, 0.7, 6);
+  }
+
+  return rv;
 }
 
 void UiModel::RequestContacts()
@@ -7441,6 +7611,20 @@ bool UiModel::MessageDialog(const std::string& p_Title, const std::string& p_Tex
   bool rv = messageDialog.Run();
   ReinitView();
   return rv;
+}
+
+void UiModel::OnKeySendMsg()
+{
+  std::unique_lock<owned_mutex> lock(m_ModelMutex);
+  const std::string sendBlockedReason = GetImpl().GetSendBlockedReason();
+  if (sendBlockedReason.empty())
+  {
+    GetImpl().OnKeySendMsg();
+    return;
+  }
+
+  lock.unlock();
+  MessageDialog("Warning", sendBlockedReason, 0.7, 5);
 }
 
 void UiModel::OnKeyDeleteMsg()

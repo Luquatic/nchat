@@ -1,6 +1,6 @@
 // uientryview.cpp
 //
-// Copyright (c) 2019-2025 Kristofer Berggren
+// Copyright (c) 2019-2026 Kristofer Berggren
 // All rights reserved.
 //
 // nchat is distributed under the MIT license, see LICENSE for details.
@@ -9,8 +9,10 @@
 
 #include <algorithm>
 
+#include "termutil.h"
 #include "strutil.h"
 #include "uicolorconfig.h"
+#include "uidrawutil.h"
 #include "uimodel.h"
 
 UiEntryView::UiEntryView(const UiViewParams& p_Params)
@@ -25,7 +27,7 @@ void UiEntryView::Draw()
   if (!m_Dirty)
   {
     wmove(m_Win, m_CursY, m_CursX);
-    wrefresh(m_Win);
+    wnoutrefresh(m_Win);
     return;
   }
 
@@ -76,23 +78,26 @@ void UiEntryView::Draw()
     int lineIdx = i + yoffs;
     if (lineIdx < (int)lines.size())
     {
-      line = lines.at(lineIdx).c_str();
+      const std::wstring& wrappedLine = lines.at(lineIdx);
+      line = wrappedLine;
       line.erase(std::remove(line.begin(), line.end(), EMOJI_PAD), line.end());
-      mvwaddwstr(m_Win, i, 0, line.c_str());
+      UiDrawUtil::AddWStr(m_Win, i, 0, line, m_W);
 
       // Overdraw the selected span on this row with reverse video
       if (selActive && (lineIdx >= selStartY) && (lineIdx <= selEndY))
       {
-        int len = (int)line.size();
-        int a = (lineIdx == selStartY) ? selStartX : 0;
-        int b = (lineIdx == selEndY) ? selEndX : (len - 1);
-        a = std::max(0, std::min(a, len - 1));
-        b = std::max(0, std::min(b, len - 1));
-        if (len > 0 && b >= a)
+        const size_t start = (lineIdx == selStartY) ? StrUtil::GetClusterStart(wrappedLine, selStartX) : 0;
+        const size_t end = (lineIdx == selEndY) ?
+          StrUtil::GetClusterEnd(wrappedLine, StrUtil::GetClusterStart(wrappedLine, selEndX)) : wrappedLine.size();
+        if (start < end)
         {
-          std::wstring seg = line.substr(a, b - a + 1);
+          std::wstring prefix = wrappedLine.substr(0, start);
+          prefix.erase(std::remove(prefix.begin(), prefix.end(), EMOJI_PAD), prefix.end());
+          const int x = StrUtil::WStringWidth(prefix);
+          std::wstring seg = wrappedLine.substr(start, end - start);
+          seg.erase(std::remove(seg.begin(), seg.end(), EMOJI_PAD), seg.end());
           wattron(m_Win, attribute | colorPair | A_REVERSE);
-          mvwaddnwstr(m_Win, i, a, seg.c_str(), seg.size());
+          if (x < m_W) UiDrawUtil::AddWStr(m_Win, i, x, seg, m_W - x);
           wattroff(m_Win, A_REVERSE);
         }
       }
@@ -102,8 +107,16 @@ void UiEntryView::Draw()
   wattroff(m_Win, attribute | colorPair);
 
   m_CursX = cx;
+  if (TermUtil::GetProfile().enabled && (cy < (int)lines.size()))
+  {
+    // cursor column is the display width of the text before it
+    std::wstring prefix = lines.at(cy).substr(0, cx);
+    prefix.erase(std::remove(prefix.begin(), prefix.end(), EMOJI_PAD), prefix.end());
+    m_CursX = StrUtil::WStringWidth(prefix);
+  }
+
   m_CursY = (cy - yoffs);
 
   wmove(m_Win, m_CursY, m_CursX);
-  wrefresh(m_Win);
+  wnoutrefresh(m_Win);
 }

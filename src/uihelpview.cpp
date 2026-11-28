@@ -12,6 +12,7 @@
 #include "strutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
+#include "uidrawutil.h"
 #include "uikeyconfig.h"
 #include "uimodel.h"
 
@@ -369,9 +370,8 @@ void UiHelpView::Draw()
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   }
 
-  wstr = vimBadge + L" " + wstr +
-    std::wstring(std::max(m_W - (int)wstr.size() - (int)vimBadge.size(), 0), L' ');
-  mvwaddnwstr(m_Win, 0, 0, wstr.c_str(), std::min((int)wstr.size(), m_W));
+  wstr = StrUtil::TrimPadWString(vimBadge + L" " + wstr, m_W);
+  UiDrawUtil::AddWStr(m_Win, 0, 0, wstr, m_W);
 
   wattroff(m_Win, attribute | colorPair);
 
@@ -384,11 +384,11 @@ void UiHelpView::Draw()
     int badgePair = UiColorConfig::GetColorPair(badgeKey + "_color");
     int badgeAttr = UiColorConfig::GetAttribute(badgeKey + "_attr");
     wattron(m_Win, badgeAttr | badgePair);
-    mvwaddnwstr(m_Win, 0, 0, vimBadge.c_str(), vimBadge.size());
+    UiDrawUtil::AddWStr(m_Win, 0, 0, vimBadge, m_W);
     wattroff(m_Win, badgeAttr | badgePair);
   }
 
-  wrefresh(m_Win);
+  wnoutrefresh(m_Win);
 }
 
 std::vector<std::wstring> UiHelpView::GetHelpViews(const int p_MaxW, const std::vector<std::wstring>& p_HelpItems,
@@ -449,7 +449,7 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
 {
   if (p_Func == "abc") return "abc";
 
-  const std::string keyName = UiKeyConfig::GetStr(p_Func);
+  const std::string keyName = UiKeyConfig::SplitKeyList(UiKeyConfig::GetStr(p_Func)).at(0);
   if ((keyName.size() == 9) && (keyName.substr(0, 8) == "KEY_CTRL"))
   {
     static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");

@@ -5,14 +5,21 @@
 //
 // nchat is distributed under the MIT license, see LICENSE for details.
 
+#include <algorithm>
 #include <iostream>
 #include <map>
 #include <memory>
 #include <regex>
 #include <set>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <cassert>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 #include <dlfcn.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -29,6 +36,8 @@
 #include "status.h"
 #include "strutil.h"
 #include "sysutil.h"
+#include "theme.h"
+#include "timeutil.h"
 #include "ui.h"
 
 #ifdef HAS_DUMMY
@@ -48,6 +57,7 @@ static void RemoveProfile();
 static std::shared_ptr<Protocol> SetupProfile();
 static void ShowHelp();
 static void ShowVersion();
+static int Upgrade(const std::string& p_Version, mode_t p_Umask);
 
 
 class ProtocolBaseFactory
@@ -131,11 +141,36 @@ static std::vector<std::shared_ptr<ProtocolBaseFactory>> GetProtocolFactorys()
   return protocolFactorys;
 }
 
+// Returns profile dir names ordered by protocol (as listed in GetProtocolFactorys) and then by profile id
+static std::vector<std::string> GetProfileNamesSorted(const std::string& p_ProfilesDir)
+{
+  const std::vector<std::shared_ptr<ProtocolBaseFactory>> protocolFactorys = GetProtocolFactorys();
+  auto getProtocolIndex = [&](const std::string& p_ProfileId)
+  {
+    const std::string protocolName = p_ProfileId.substr(0, p_ProfileId.find('_'));
+    size_t index = 0;
+    while ((index < protocolFactorys.size()) && (protocolFactorys[index]->GetName() != protocolName))
+    {
+      ++index;
+    }
+
+    return index;
+  };
+
+  std::vector<std::string> profileNames = FileUtil::ListDirNames(p_ProfilesDir);
+  std::sort(profileNames.begin(), profileNames.end(), [&](const std::string& p_Lhs, const std::string& p_Rhs)
+  {
+    return std::make_pair(getProtocolIndex(p_Lhs), p_Lhs) < std::make_pair(getProtocolIndex(p_Rhs), p_Rhs);
+  });
+
+  return profileNames;
+}
+
 
 int main(int argc, char* argv[])
 {
   // Defaults
-  umask(S_IRWXG | S_IRWXO);
+  const mode_t origUmask = umask(S_IRWXG | S_IRWXO);
   FileUtil::SetApplicationDir(FileUtil::GetDefaultApplicationDir());
   Log::SetVerboseLevel(Log::INFO_LEVEL);
 
@@ -144,6 +179,10 @@ int main(int argc, char* argv[])
   bool isKeyDump = false;
   bool isRemove = false;
   bool isSetup = false;
+  bool isThemeInstall = false;
+  bool isUpgrade = false;
+  std::string theme;
+  std::string upgradeVersion;
   std::vector<std::string> args(argv + 1, argv + argc);
   for (auto it = args.begin(); it != args.end(); ++it)
   {
@@ -187,6 +226,26 @@ int main(int argc, char* argv[])
     {
       isSetup = true;
     }
+    else if ((*it == "-t") || (*it == "--theme"))
+    {
+      // optional theme name, prompt for selection if not specified
+      isThemeInstall = true;
+      if ((std::distance(it + 1, args.end()) > 0) && ((it + 1)->rfind("-", 0) != 0))
+      {
+        ++it;
+        theme = *it;
+      }
+    }
+    else if ((*it == "-u") || (*it == "--upgrade"))
+    {
+      // optional release version, latest if not specified
+      isUpgrade = true;
+      if ((std::distance(it + 1, args.end()) > 0) && ((it + 1)->rfind("-", 0) != 0))
+      {
+        ++it;
+        upgradeVersion = *it;
+      }
+    }
     else if ((*it == "-v") || (*it == "--version"))
     {
       ShowVersion();
@@ -202,6 +261,12 @@ int main(int argc, char* argv[])
       ShowHelp();
       return 1;
     }
+  }
+
+  // Upgrade - done before config dir init, as it does not use it (and may run as root)
+  if (isUpgrade)
+  {
+    return Upgrade(upgradeVersion, origUmask);
   }
 
   bool isDirInited = false;
@@ -238,6 +303,13 @@ int main(int argc, char* argv[])
     }
   }
 
+  // Install theme - done while holding the dir lock, as a running nchat would
+  // otherwise overwrite color.conf on exit
+  if (isThemeInstall)
+  {
+    return Theme::Install(theme) ? 0 : 1;
+  }
+
   // Remove profile
   if (isRemove)
   {
@@ -264,12 +336,15 @@ int main(int argc, char* argv[])
   std::string features = GetFeatures();
   LOG_INFO("%s", features.c_str());
 
+  SysUtil::CheckEnvironment();
+
   // Init signal handler
   AppUtil::InitSignalHandler();
 
   // Run keydump if required
   if (isKeyDump)
   {
+    LOG_INFO("start keydump");
     Ui::RunKeyDump();
     return 0;
   }
@@ -305,6 +380,7 @@ int main(int argc, char* argv[])
   std::shared_ptr<Protocol> setupProtocol;
   if (isSetup)
   {
+    LOG_INFO("start setup");
     setupProtocol = SetupProfile();
     if (!setupProtocol)
     {
@@ -328,7 +404,7 @@ int main(int argc, char* argv[])
 
   // Load profile(s)
   std::string profilesDir = FileUtil::GetApplicationDir() + "/profiles";
-  const std::vector<std::string>& profileNames = FileUtil::ListDirNames(profilesDir);
+  const std::vector<std::string> profileNames = GetProfileNamesSorted(profilesDir);
   std::vector<std::unique_ptr<ScopedDirLock>> profileDirLocks;
   for (auto& profileId : profileNames)
   {
@@ -406,8 +482,16 @@ int main(int argc, char* argv[])
   bool hasProtocols = !protocols.empty();
   if (hasProtocols && exportDir.empty())
   {
-    // Sort protocols
-    std::map<std::string, std::shared_ptr<Protocol>> protocolsSorted(protocols.begin(), protocols.end());
+    // Sort protocols, using same order as at load
+    std::vector<std::pair<std::string, std::shared_ptr<Protocol>>> protocolsSorted;
+    for (auto& profileId : profileNames)
+    {
+      auto it = protocols.find(profileId);
+      if (it != protocols.end())
+      {
+        protocolsSorted.push_back(*it);
+      }
+    }
 
     // Connecting status
     for (auto& protocol : protocolsSorted)
@@ -418,14 +502,34 @@ int main(int argc, char* argv[])
     // Signal handler for terminate signals
     AppUtil::InitTerminateSignalHandler();
 
+    // Run a protocol function for all protocols in parallel started in protocol order
+    auto runParallel = [&](const std::function<void(const std::shared_ptr<Protocol>&)>& p_Func)
+    {
+      std::vector<std::thread> threads;
+      for (auto& protocol : protocolsSorted)
+      {
+        if (!threads.empty())
+        {
+          TimeUtil::Sleep(0.001); // Small delay for consistent order
+        }
+
+        threads.emplace_back(p_Func, protocol.second);
+      }
+
+      for (auto& thread : threads)
+      {
+        thread.join();
+      }
+    };
+
     // Login
     std::thread loginThread([&]
     {
-      for (auto& protocol : protocolsSorted)
+      runParallel([&](const std::shared_ptr<Protocol>& p_Protocol)
       {
-        protocol.second->SetMessageHandler(messageHandler);
-        protocol.second->Login();
-      }
+        p_Protocol->SetMessageHandler(messageHandler);
+        p_Protocol->Login();
+      });
     });
 
     // Ui main loop
@@ -438,9 +542,14 @@ int main(int argc, char* argv[])
     }
 
     // Logout
+    runParallel([&](const std::shared_ptr<Protocol>& p_Protocol)
+    {
+      p_Protocol->Logout();
+    });
+
+    // Close profiles
     for (auto& protocol : protocolsSorted)
     {
-      protocol.second->Logout();
       protocol.second->CloseProfile();
     }
   }
@@ -455,6 +564,7 @@ int main(int argc, char* argv[])
   // Perform export if requested
   if (!exportDir.empty())
   {
+    LOG_INFO("start export");
     MessageCache::Export(exportDir);
   }
 
@@ -509,9 +619,9 @@ void RemoveProfile()
 {
   // Show profiles
   std::string profilesDir = FileUtil::GetApplicationDir() + "/profiles";
-  const std::vector<std::string>& profileNames = FileUtil::ListDirNames(profilesDir);
+  const std::vector<std::string> profileNames = GetProfileNamesSorted(profilesDir);
   int id = 0;
-  std::map<int, std::string> idPath;
+  std::map<int, std::string> idProfile;
   std::cout << "Remove profile:\n";
   for (auto& profileId : profileNames)
   {
@@ -521,12 +631,12 @@ void RemoveProfile()
     std::string protocolName;
     if ((profileId.find("_") == std::string::npos) || !std::getline(ss, protocolName, '_'))
     {
-      LOG_WARNING("invalid profile name, skipping %s", profileId.c_str());
+      std::cerr << "warning: invalid profile name, skipping " << profileId << "\n";
       continue;
     }
 
     std::cout << id << ". " << profileId << "\n";
-    idPath[id++] = profilesDir + "/" + profileId;
+    idProfile[id++] = profileId;
   }
 
   std::cout << id << ". Cancel removal\n";
@@ -547,15 +657,24 @@ void RemoveProfile()
     }
   }
 
-  if (!idPath.count(selectid))
+  if (!idProfile.count(selectid))
   {
     std::cout << "Removal aborted, exiting." << std::endl;
     return;
   }
 
-  std::string profilePath = idPath.at(selectid);
-  LOG_TRACE("deleting %s", profilePath.c_str());
+  const std::string profileId = idProfile.at(selectid);
+  const std::string profilePath = profilesDir + "/" + profileId;
   FileUtil::RmDir(profilePath);
+  std::cout << "Removed profile " << profilePath << "\n";
+
+  // Remove profile message cache, if present
+  const std::string cachePath = FileUtil::GetApplicationDir() + "/history/" + profileId;
+  if (FileUtil::Exists(cachePath))
+  {
+    FileUtil::RmDir(cachePath);
+    std::cout << "Removed cache " << cachePath << "\n";
+  }
 }
 
 std::shared_ptr<Protocol> SetupProfile()
@@ -646,6 +765,9 @@ void ShowHelp()
     "    -m, --devmode          developer mode\n"
     "    -r, --remove           remove chat protocol account\n"
     "    -s, --setup            set up chat protocol account\n"
+    "    -t, --theme [THEME]    install color theme, or select from list of\n"
+    "                           available themes if not specified\n"
+    "    -u, --upgrade [VER]    upgrade release binary to latest or given version\n"
     "    -v, --version          output version information and exit\n"
     "    -x, --export <DIR>     export message cache to specified dir\n"
     "\n"
@@ -665,6 +787,7 @@ void ShowHelp()
     "    Ctrl-x      send message\n"
     "    Ctrl-y      toggle show emojis\n"
     "    KeyUp       select message\n"
+    "    Esc <key>   alternative to Alt-<key>\n"
     "    Alt-@       insert mention\n"
     "    Alt-a       archive current chat\n"
     "    Alt-d       delete/leave current chat\n"
@@ -701,6 +824,7 @@ void ShowHelp()
     "    Alt-Right   move cursor forward one word\n"
     "    Alt-Backsp  delete previous word\n"
     "    Alt-Delete  delete next word\n"
+    "    Alt-Tab     insert tab (four spaces)\n"
     "    Alt-c       copy input buffer to clipboard (if no message selected)\n"
     "    Alt-v       paste into input buffer from clipboard\n"
     "    Alt-x       cut input buffer to clipboard\n"
@@ -727,4 +851,69 @@ void ShowVersion()
     "\n"
     "Written by Kristofer Berggren. Enhanced by Luquatic\n";
   // *INDENT-ON*
+}
+
+int Upgrade(const std::string& p_Version, mode_t p_Umask)
+{
+  // exit status 0 upgraded, 3 up to date (from install.sh), 5 failed
+  static const int failed = 5;
+  if (!AppUtil::IsUpgradeSupported())
+  {
+    std::cerr <<
+      "error: upgrade is only supported for pre-built release binaries, upgrade\n"
+      "       using the package manager or method nchat was installed with.\n";
+    return failed;
+  }
+
+  // installed by install.sh as <prefix>/bin/nchat
+  char realPath[PATH_MAX];
+  const std::string selfPath = FileUtil::GetSelfPath();
+  if (selfPath.empty() || (realpath(selfPath.c_str(), realPath) == nullptr))
+  {
+    std::cerr << "error: cannot determine nchat binary path\n";
+    return failed;
+  }
+
+  const std::string binPath = realPath;
+  const std::string binDir = binPath.substr(0, binPath.rfind('/'));
+  const size_t binDirPos = binDir.rfind('/');
+  if ((binDirPos == std::string::npos) || (binDir.substr(binDirPos + 1) != "bin"))
+  {
+    std::cerr <<
+      "error: nchat binary " << binPath << " is not in a bin dir,\n"
+      "       re-install using install.sh\n";
+    return failed;
+  }
+
+  if (access(binDir.c_str(), W_OK) != 0)
+  {
+    std::cerr <<
+      "error: install dir " << binDir << " is not writable by the current user,\n"
+      "       re-run with sudo, e.g.: sudo nchat -u\n";
+    return failed;
+  }
+
+  const std::string prefix = (binDirPos == 0) ? "/" : binDir.substr(0, binDirPos);
+
+  // NCHAT_INSTALL_URL allows testing a local install.sh, e.g. file://$PWD/utils/install.sh
+  const char* envUrl = getenv("NCHAT_INSTALL_URL");
+  const std::string url = ((envUrl != nullptr) && (*envUrl != '\0')) ? envUrl :
+    "https://raw.githubusercontent.com/d99kris/nchat/master/utils/install.sh";
+
+  // values passed as positional args to avoid shell quoting
+  static const std::string script =
+    "if command -v curl >/dev/null 2>&1; then s=\"$(curl -fsSL \"$1\")\"\n"
+    "elif command -v wget >/dev/null 2>&1; then s=\"$(wget -qO- \"$1\")\"\n"
+    "else echo \"error: need curl or wget to download\" >&2; exit 5; fi ||\n"
+    "  { echo \"error: failed to download $1\" >&2; exit 5; }\n"
+    "NCHAT_PREFIX=\"$2\" NCHAT_VERSION=\"$3\" NCHAT_CURRENT_VERSION=\"$4\" \\\n"
+    "  exec bash -c \"$s\" install.sh\n";
+
+  // exec so the running binary is not held during install, with user umask restored
+  const std::string curVersion = AppUtil::GetAppVersion();
+  umask(p_Umask);
+  execlp("bash", "bash", "-c", script.c_str(), "nchat-upgrade", url.c_str(), prefix.c_str(),
+         p_Version.c_str(), curVersion.c_str(), (char*)nullptr);
+  std::cerr << "error: failed to run bash: " << strerror(errno) << "\n";
+  return failed;
 }

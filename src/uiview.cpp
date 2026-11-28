@@ -132,6 +132,7 @@ void UiView::Draw()
   m_UiHistoryView->Draw();
   const bool chatNavigationFocused = m_UiModel->GetChatNavigationFocusedLocked();
   m_UiEntryView->Draw();
+  doupdate();
   curs_set(chatNavigationFocused ? 0 : 1);
 }
 

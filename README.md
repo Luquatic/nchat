@@ -8,7 +8,10 @@ client for Linux and macOS. Currently focussed on Linux, WhatsApp, and Signal.
 This fork currently publishes source only. Upstream packages and pre-built
 binaries do not include the changes documented here.
 
-![screenshot nchat](/doc/screenshot-nchat.png)
+<p align="center">
+  <img alt="screenshot nchat" src="doc/screenshot-nchat.png" width="738"><br>
+  <sub>nchat with the pastel-blue theme, see <a href="https://github.com/d99kris/nchat/wiki/Themes">Themes</a> for more.</sub>
+</p>
 
 Features
 --------
@@ -43,12 +46,7 @@ Fork-specific defaults
 
 Quick Install
 =============
-Pre-built binary for Linux (glibc >= 2.28 or musl) x86_64 / arm64 and macOS
-arm64:
-
-    curl -fsSL https://raw.githubusercontent.com/d99kris/nchat/master/utils/install.sh | bash
-
-For other installation options, see the sections below.
+To install this fork on Linux or macOS, follow [Build from Source](#build-from-source).
 
 
 Usage
@@ -67,6 +65,9 @@ Command-line Options:
     -m, --devmode          developer mode
     -r, --remove           remove chat protocol account
     -s, --setup            set up chat protocol account
+    -t, --theme [THEME]    install color theme, or select from list of
+                           available themes if not specified
+    -u, --upgrade [VER]    upgrade release binary to latest or given version
     -v, --version          output version information and exit
     -x, --export <DIR>     export message cache to specified dir
 
@@ -88,6 +89,7 @@ Interactive Commands:
     Ctrl-x      send message
     Ctrl-y      toggle show emojis
     KeyUp       select message
+    Esc <key>   alternative to Alt-<key>
     Alt-@       insert mention
     Alt-a       archive current chat
     Alt-d       delete/leave current chat
@@ -245,21 +247,29 @@ code. Example:
     1. WhatsAppMd
     2. Exit setup
     Select protocol (2): 1
-    Enter phone number (ex. +6511111111): +6511111111
+    Phone number (ex. +6511111111): +6511111111
+
+    Authentication methods:
+    1. QR code in image viewer  (~/.config/nchat/temp/qr.png)
+    2. QR code in terminal
+    3. Pairing code
+    Select method (1):
 
     Open WhatsApp on your phone, go to Settings -> Linked devices
     and click Link Desktop Device and scan the QR code.
     ...
     Successfully set up profile WhatsAppMd_+6511111111
 
-By default, nchat uses QR code authentication. The QR code should be scanned
-using the official app on the primary device. To use authentication code
-instead, set the `USE_PAIRING_CODE` environment variable (see FAQ below).
+The setup mode then asks for the authentication method: QR code in an image
+viewer, QR code in the terminal, or pairing code. Pressing Enter selects the default, which is the image
+viewer if a GUI is detected, otherwise the terminal (see FAQ below). The QR
+code should be scanned using the official app on the primary device.
 
 If unsure of what phone number to enter, open the official app on the phone
 and look for the phone number under Settings or Profile section, and use
 the number displayed there (omitting spaces, so for the below screenshot
-the number to enter is `+6511111111`).
+the number to enter is `+6511111111`). Environment variable
+`NCHAT_PHONE_NUMBER` allows setting a default phone number.
 
 Once the setup process is completed, the main UI of nchat will be loaded.
 
@@ -309,6 +319,7 @@ This configuration file holds general application settings. Default content:
     proxy_pass=
     proxy_port=
     proxy_user=
+    qr_open_command=
     timestamp_iso=0
     use_pairing_code=0
     use_qr_terminal=0
@@ -360,8 +371,8 @@ specified, the default dir is `~/Downloads` if exists, otherwise `~`.
 
 ### emoji_list_all
 
-Specifies whether the emoji dialog should list all emojis, it is otherwise
-restricted to listing emojis that renders properly in common terminals.
+Specifies whether the emoji dialog should list all emoji names, including
+alternative names (aliases). It otherwise lists one name per emoji.
 
 ### logdump_enabled
 
@@ -392,6 +403,19 @@ config dir to be created, and then edit proxy settings in
 `~/.config/nchat/app.conf` as needed, before running `nchat -s` to setup an
 account.
 
+### qr_open_command
+
+Specifies a custom command to use for opening/viewing the QR code image during
+setup. The command shall include `%1` which will be replaced by the filename
+to open. If not specified, the following default commands are used:
+
+Linux: `xdg-open >/dev/null 2>&1 '%1' &`
+
+macOS: `open '%1' &`
+
+To use it for the first setup, run nchat once without arguments, so the config
+file is created, then set it and run `nchat -s`.
+
 ### timestamp_iso
 
 Specifies whether to use ISO-style timestamps (`YYYY-MM-DD HH:MM`) in the UI
@@ -407,14 +431,14 @@ format:
 ### use_pairing_code
 
 Stores the environment variable flag `USE_PAIRING_CODE` if set during setup.
-It specifies whether to use pairing code / authentication code instead of
-QR code (WhatsApp).
+It specifies whether pairing code / login code is the default
+authentication method (WhatsApp).
 
 ### use_qr_terminal
 
 Stores the environment variable flag `USE_QR_TERMINAL` if set during setup.
-It specifies whether to display QR code in the terminal, disabling detection
-of GUI capability for displaying images.
+It specifies whether QR code in the terminal is the default authentication
+method, instead of detecting GUI capability for displaying images.
 
 ### version_used
 
@@ -449,6 +473,7 @@ This configuration file holds general user interface settings. Default content:
     edited_indicator=✎
     emoji_enabled=1
     emoji_skin_tone=0
+    emoji_width=auto
     entry_height=4
     failed_indicator=✗
     file_picker_command=
@@ -657,6 +682,14 @@ Specifies the default skin tone applied to compatible emojis selected for
 messages and reactions. The values are `0` for neutral, `1` for light,
 `2` for medium-light, `3` for medium, `4` for medium-dark, and `5` for dark.
 Controlled by the `select_skin_tone` key in run-time.
+
+### emoji_width
+
+Specifies how the display width of emojis is determined. With `auto` nchat
+measures at startup how the terminal draws a few emoji sequences, and lays out
+emojis accordingly (for example emojis with variation selector, skin tones and
+flags). With `off` the system's character widths are used, which may misalign
+some emojis on some terminals.
 
 ### entry_height
 
@@ -940,7 +973,7 @@ This configuration file holds user interface key bindings. Default content:
     backspace=KEY_BACKSPACE
     backspace_alt=KEY_ALT_BACKSPACE
     backward_kill_word=\33\177
-    backward_word=
+    backward_word=\33\133\61\73\63\104,\33\142,\33\133\61\73\71\104,\33\33\133\104,\33\33\117\104
     begin_line=KEY_CTRLA
     cancel=KEY_NONE
     copy=\33\143
@@ -961,13 +994,13 @@ This configuration file holds user interface key bindings. Default content:
     find=\33\57
     find_next=\33\77
     forward_msg=\33\162
-    forward_word=
+    forward_word=\33\133\61\73\63\103,\33\146,\33\133\61\73\71\103,\33\33\133\103,\33\33\117\103
     goto_chat=/
     home=KEY_HOME
     increase_list_width=\33\56
     jump_pinned=KEY_CTRLP
     jump_quoted=\33\161
-    kill_word=
+    kill_word=\33\133\63\73\63\176,\33\50,\33\33\133\63\176
     left=KEY_LEFT
     linebreak=KEY_RETURN
     next_chat=KEY_TAB
@@ -1007,12 +1040,18 @@ The key bindings may be specified in the following formats:
 - Ncurses macro (ex: `KEY_CTRLK`)
 - Hex key code (ex: `0x22e`)
 - Octal key code sequence (ex: `\033\177`)
+- Comma-separated list of octal key code sequences, for binding a function to
+  the different sequences sent by different terminals
+  (ex: `\33\133\61\73\63\104,\33\142`)
 - Plain-text single-char ASCII (ex: `r`)
 - Disable key binding (`KEY_NONE`)
 
 To determine the key code sequence for a key, one can run nchat in key code
 dump mode `nchat -k` which will output the octal code, and ncurses macro name
-(if present).
+(if present). For keys recognized by ncurses, the terminal key code sequence
+is also shown in parentheses, ex: `\4001050 (\33\133\61\73\63\104)`. Prefer
+using the sequence in parentheses when present, as the octal code preceding
+it (ex: `\4001050`) varies between terminals and ncurses versions.
 
 ~/.config/nchat/color.conf
 --------------------------
@@ -1026,6 +1065,8 @@ This configuration file holds user interface color settings. Default content:
     dialog_border_color_fg=
     dialog_color_bg=
     dialog_color_fg=
+    dialog_color_selected_bg=
+    dialog_color_selected_fg=
     entry_attr=
     entry_color_bg=
     entry_color_fg=
@@ -1034,6 +1075,8 @@ This configuration file holds user interface color settings. Default content:
     help_color_fg=white
     history_name_attr=bold
     history_name_attr_selected=reverse
+    history_name_color_selected_bg=
+    history_name_color_selected_fg=
     history_name_recv_color_bg=
     history_name_recv_color_fg=
     history_name_recv_group_color_bg=
@@ -1044,6 +1087,8 @@ This configuration file holds user interface color settings. Default content:
     history_text_attachment_color_fg=gray
     history_text_attr=
     history_text_attr_selected=reverse
+    history_text_color_selected_bg=
+    history_text_color_selected_fg=
     history_text_quoted_color_bg=
     history_text_quoted_color_fg=gray
     history_text_reaction_color_bg=
@@ -1058,6 +1103,8 @@ This configuration file holds user interface color settings. Default content:
     list_attr_selected=reverse
     list_color_bg=
     list_color_fg=
+    list_color_selected_bg=
+    list_color_selected_fg=
     list_color_unread_bg=
     list_color_unread_fg=
     listborder_attr=
@@ -1124,31 +1171,50 @@ parameters also supports the special value `usercolor`. When set, nchat will
 determine which color to use for a user, based on a hash of their user id
 used to pick a color from the list in `~/.config/nchat/usercolor.conf`.
 
+The `list_color_selected`, `dialog_color_selected`, `history_name_color_selected`
+and `history_text_color_selected` parameters allow specifying explicit colors
+for the currently selected item, instead of (or in addition to) the
+corresponding `_attr_selected` attribute. When left empty (default), only the
+attribute styling is applied, preserving previous behavior.
+
 Themes
 ------
-Color themes are available in the source package under the `themes` directory
-and can be used by copying to `~/.config/nchat/`.
+nchat comes with a set of bundled color themes, which can be installed using
+`nchat --theme`. Without a theme name it presents a list of available themes
+to select from:
+
+    nchat --theme
+
+A theme may also be specified directly, for example:
+
+    nchat --theme pastel-blue
 
 Available themes:
 
+    default
     ayu-dark
     basic-color
     catppuccin-mocha
-    default
     dracula
     espresso
     gruvbox-dark
     gruvbox-dark-hard
     pastel-blue
     purple-light
-    solarized-dark-higher-contrast
+    solarized-dark-hc
     tokyo-night
     tomorrow-night
     zenbones-dark
     zenburned
 
+The theme is written to `~/.config/nchat/color.conf` and
+`~/.config/nchat/usercolor.conf`, overwriting any existing files. Themes cannot
+be installed while nchat is running, as it saves its color configuration on
+exit.
+
 See the [Themes wiki-page](https://github.com/d99kris/nchat/wiki/Themes) for
-example screenshots.
+example screenshots. The theme files are available in the source package
+under the `themes` directory and also listed in `themes/index.txt`.
 
 ### Installing theme from source
 
@@ -1221,13 +1287,22 @@ FAQ
 
 ### 1. Alt/Opt-keyboard shortcuts are not working?
 
-For Linux please ensure the terminal is configured with
+All Alt/Opt-keyboard shortcuts can also be entered by pressing (and releasing)
+`Esc` followed by the key, for example `Esc` then `e` for `Alt-e`, or `Esc`
+then `Left` for `Alt-Left`. This works in any terminal, and is useful when
+the Alt/Opt-key is not available, for example when the terminal or window
+manager uses it for its own shortcuts, or for typing special characters.
+
+To use the Alt/Opt-key, the terminal needs to send escape-prefixed keys for
+it. For macOS Terminal ensure that the Terminal profile keyboard setting
+"Use Option as Meta key" is enabled. For iTerm2 set the profile keys setting
+"Left Option key" to "Esc+". For xterm nchat automatically requests this mode.
+For other Linux terminals, if needed, ensure the terminal is configured with
 [meta to send escape](https://askubuntu.com/questions/442644/how-to-make-xterm-to-send-the-alt-key-to-emacs-as-meta).
-For macOS Terminal ensure that the Terminal profile keyboard setting
-"Use Option as Meta key" is enabled.
 
 If issues are still encountered, please use `nchat -k` (keydump mode) to
-determine the key codes and modify `~/.config/nchat/key.conf` accordingly.
+determine the key code sequences and modify `~/.config/nchat/key.conf`
+accordingly.
 
 ### 2. Send messages with Enter key?
 
@@ -1254,20 +1329,17 @@ gray one can edit `~/.config/nchat/color.conf` and remove occurances of `gray`.
 
 ### 5. How to set up WhatsApp without scanning a QR code?
 
-By default, setting up WhatsApp displays a QR code to scan using the mobile
-application on the primary device. To use a pairing code instead:
-
-    USE_PAIRING_CODE=1 nchat -s
+Select `Pairing code` as the authentication method during WhatsApp setup.
+To make it the default, set `USE_PAIRING_CODE=1`.
 
 ### 6. No QR code is shown when setting up WhatsApp?
 
-By default nchat will attempt to detect if the system is capable of viewing
-images using a GUI image viewer, and if detected (indicated by "has gui" in
-the log) it displays the QR code using default image viewer. If that for some
-reason fails, one can use pairing code (see above), or force nchat to display
-the QR code in the terminal:
-
-    USE_QR_TERMINAL=1 nchat -s
+If `QR code in image viewer` does not open any image viewer, the file can
+be manually opened (path is shown during setup), or one can configure a custom
+image viewer with `qr_open_command` in `app.conf`. Alternatively use the
+`QR code in terminal` method which displays the QR code directly in the
+terminal. Optionally one can make terminal the default option by setting env
+var `USE_QR_TERMINAL=1`.
 
 ### 7. Build fails with `c++: fatal error: Killed signal terminated program cc1plus`?
 
@@ -1285,6 +1357,16 @@ capabilities; use it rather than invoking the build tool directly.
 
 If on Linux, try removing any custom default background set up, i.e. set
 `default_color_bg=` in `~/.config/nchat/color.conf`.
+
+### 9. Country flags are not listed in the emoji picker?
+
+Country flags are only listed in the emoji picker (`Ctrl-s`) on terminals that
+draw multi-character emojis as a single glyph, for example kitty, Ghostty,
+iTerm2, WezTerm, Konsole and Windows Terminal. Other terminals either draw
+text following a flag misaligned by one column (macOS Terminal) or do not
+draw flags at all (e.g. Alacritty, GNOME Terminal), so flags are not listed
+there. Received flags are still displayed, and a flag can be entered by
+typing its name, e.g. `:flag_sweden:`, and pressing `Ctrl-y` twice.
 
 
 Project Scope

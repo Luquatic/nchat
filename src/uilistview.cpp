@@ -1,6 +1,6 @@
 // uilistview.cpp
 //
-// Copyright (c) 2019-2025 Kristofer Berggren
+// Copyright (c) 2019-2026 Kristofer Berggren
 // All rights reserved.
 //
 // nchat is distributed under the MIT license, see LICENSE for details.
@@ -10,6 +10,7 @@
 #include "strutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
+#include "uidrawutil.h"
 #include "uimodel.h"
 
 UiListView::UiListView(const UiViewParams& p_Params)
@@ -35,7 +36,7 @@ UiListView::UiListView(const UiViewParams& p_Params)
 
     werase(m_Win);
     wbkgd(m_Win, attribute | colorPair | ' ');
-    wrefresh(m_Win);
+    wnoutrefresh(m_Win);
   }
 }
 
@@ -59,6 +60,8 @@ void UiListView::Draw()
   static int attribute = UiColorConfig::GetAttribute("list_attr");
   static int attributeSelected = UiColorConfig::GetAttribute("list_attr_selected");
   static int colorPairUnread = UiColorConfig::GetColorPair("list_color_unread");
+  static bool hasColorSelected = UiColorConfig::HasColor("list_color_selected");
+  static int colorPairSelected = hasColorSelected ? UiColorConfig::GetColorPair("list_color_selected") : colorPair;
 
   const bool navigationFocused = m_Model->GetChatNavigationFocusedLocked();
   const bool filtering = m_Model->GetChatNavigationFilteringLocked();
@@ -118,13 +121,16 @@ void UiListView::Draw()
     {
       std::wstring query = m_Model->GetChatNavigationQueryLocked();
       const int queryWidth = std::max(contextWidth - StrUtil::WStringWidth(prefix) - (filtering ? 1 : 0), 0);
-      while (!query.empty() && (StrUtil::WStringWidth(query) > queryWidth)) query.erase(0, 1);
+      while (!query.empty() && (StrUtil::WStringWidth(query) > queryWidth))
+      {
+        query.erase(0, StrUtil::GetClusterEnd(query, 0));
+      }
       context = prefix + query + (filtering ? L"_" : L"");
     }
     context = StrUtil::TrimPadWString(context, contextWidth);
-    mvwaddnwstr(m_Win, 0, 0, context.c_str(), context.size());
+    UiDrawUtil::AddWStr(m_Win, 0, 0, context);
   }
-  wrefresh(m_Win);
+  wnoutrefresh(m_Win);
 
   werase(m_PaddedWin);
   wbkgd(m_PaddedWin, attribute | colorPair | ' ');
@@ -143,6 +149,11 @@ void UiListView::Draw()
       {
         wattroff(m_PaddedWin, attribute);
         wattron(m_PaddedWin, attributeSelected);
+        if (hasColorSelected)
+        {
+          wattroff(m_PaddedWin, colorPair);
+          wattron(m_PaddedWin, colorPairSelected);
+        }
       }
 
       int y = i - offset;
@@ -152,22 +163,28 @@ void UiListView::Draw()
         name = StrUtil::Textize(name);
       }
 
-      std::wstring wname = StrUtil::ToWString(name).substr(0, m_PaddedW);
-      wname = StrUtil::TrimPadWString(wname, m_PaddedW);
+      std::wstring wname = StrUtil::TrimPadWString(StrUtil::ToWString(name), m_PaddedW);
 
-      if (unreads[i])
+      // selected color takes precedence over unread color for the highlighted row
+      const bool useUnreadColor = unreads[i] && !((i == index) && hasColorSelected);
+      if (useUnreadColor)
       {
+        wattroff(m_PaddedWin, colorPair);
         wattron(m_PaddedWin, colorPairUnread);
       }
 
-      mvwaddnwstr(m_PaddedWin, y, 0, wname.c_str(), wname.size());
+      UiDrawUtil::AddWStr(m_PaddedWin, y, 0, wname);
 
       if (unreads[i])
       {
         static const std::string unreadIndicator = " " + UiConfig::GetStr("unread_indicator");
         static const std::wstring wunread = StrUtil::ToWString(unreadIndicator);
-        mvwaddnwstr(m_PaddedWin, y, (m_PaddedW - StrUtil::WStringWidth(wunread)), wunread.c_str(), wunread.size());
+        UiDrawUtil::AddWStr(m_PaddedWin, y, (m_PaddedW - StrUtil::WStringWidth(wunread)), wunread);
+      }
 
+      if (useUnreadColor)
+      {
+        wattroff(m_PaddedWin, colorPairUnread);
         wattron(m_PaddedWin, colorPair);
       }
 
@@ -175,6 +192,11 @@ void UiListView::Draw()
       {
         wattroff(m_PaddedWin, attributeSelected);
         wattron(m_PaddedWin, attribute);
+        if (hasColorSelected)
+        {
+          wattroff(m_PaddedWin, colorPairSelected);
+          wattron(m_PaddedWin, colorPair);
+        }
       }
     }
   }
@@ -186,5 +208,5 @@ void UiListView::Draw()
   }
 
   wattroff(m_PaddedWin, attribute | colorPair);
-  wrefresh(m_PaddedWin);
+  wnoutrefresh(m_PaddedWin);
 }
