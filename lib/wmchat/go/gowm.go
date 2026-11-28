@@ -830,7 +830,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 
 	case *events.Message:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
-		handler.HandleMessage(evt.Info, evt.Message, false /*isSyncRead*/)
+		handler.HandleMessage(evt.Info, evt.Message, false /*isSyncRead*/, incomingEventTime(evt))
 
 	case *events.UndecryptableMessage:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -1052,7 +1052,7 @@ func (handler *WmEventHandler) HandleHistorySync(historySync *events.HistorySync
 				continue
 			}
 
-			handler.HandleMessage(*messageInfo, message, isSyncRead)
+			handler.HandleMessage(*messageInfo, message, isSyncRead, 0)
 			hasMessages = true
 
 			messageTime := int(messageInfo.Timestamp.Unix())
@@ -1689,7 +1689,15 @@ func GetContactCards(contacts []*waE2E.ContactMessage) []ContactCard {
 	return cards
 }
 
-func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func incomingEventTime(evt *events.Message) int64 {
+	if evt.Info.IsFromMe || evt.SourceWebMsg != nil || evt.UnavailableRequestID != "" ||
+		evt.RetryCount != 0 || evt.IsEdit || evt.Info.Edit != types.EditAttributeEmpty || evt.Info.Timestamp.IsZero() {
+		return 0
+	}
+	return evt.Info.Timestamp.UnixMilli()
+}
+
+func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, liveEventTime int64) {
 	switch {
 	case msg.Conversation != nil || msg.ExtendedTextMessage != nil:
 		handler.HandleTextMessage(messageInfo, msg, isSyncRead)
@@ -1713,7 +1721,7 @@ func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg 
 		handler.HandleTemplateMessage(messageInfo, msg, isSyncRead)
 
 	case msg.ReactionMessage != nil:
-		handler.HandleReactionMessage(messageInfo, msg, isSyncRead)
+		handler.HandleReactionMessage(messageInfo, msg, liveEventTime)
 
 	case msg.ProtocolMessage != nil:
 		handler.HandleProtocolMessage(messageInfo, msg, isSyncRead)
@@ -1732,7 +1740,7 @@ func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg 
 		handler.HandleTextMessage(messageInfo, msg, isSyncRead)
 
 	case msg.SecretEncryptedMessage != nil:
-		handler.HandleSecretEncryptedMessage(messageInfo, msg, isSyncRead)
+		handler.HandleSecretEncryptedMessage(messageInfo, msg, isSyncRead, liveEventTime)
 
 	default:
 		handler.HandleUnsupportedMessage(messageInfo, msg, isSyncRead)
@@ -2248,7 +2256,7 @@ func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageIn
 		BoolToInt(isRead), BoolToInt(isEdited))
 }
 
-func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageInfo, msg *waE2E.Message, liveEventTime int64) {
 	LOG_TRACE(fmt.Sprintf("ReactionMessage"))
 
 	connId := handler.connId
@@ -2272,7 +2280,10 @@ func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageIn
 	text := reaction.GetText()
 	msgId := reaction.GetKey().GetID()
 
-	CWmNewMessageReactionNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe))
+	if text == "" {
+		liveEventTime = 0
+	}
+	CWmNewMessageReactionNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), liveEventTime)
 
 	// @todo: add auto-marking reactions of read, investigate why below does not work
 	//reMsgId := messageInfo.ID
@@ -2295,7 +2306,7 @@ func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageIn
 		if editedMsg != nil {
 			newMessageInfo := messageInfo
 			newMessageInfo.ID = protocol.GetKey().GetID()
-			handler.HandleMessage(newMessageInfo, editedMsg, isSyncRead)
+			handler.HandleMessage(newMessageInfo, editedMsg, isSyncRead, 0)
 		} else {
 			LOG_WARNING(fmt.Sprintf("get edited message failed"))
 		}
@@ -2326,7 +2337,7 @@ func (handler *WmEventHandler) HandleProtocolMessage(messageInfo types.MessageIn
 	}
 }
 
-func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool) {
+func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, liveEventTime int64) {
 	LOG_TRACE(fmt.Sprintf("SecretEncryptedMessage"))
 
 	connId := handler.connId
@@ -2346,9 +2357,9 @@ func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.Me
 	if originalId != "" {
 		newMessageInfo := messageInfo
 		newMessageInfo.ID = originalId
-		handler.HandleMessage(newMessageInfo, decrypted, isSyncRead)
+		handler.HandleMessage(newMessageInfo, decrypted, isSyncRead, liveEventTime)
 	} else {
-		handler.HandleMessage(messageInfo, decrypted, isSyncRead)
+		handler.HandleMessage(messageInfo, decrypted, isSyncRead, liveEventTime)
 	}
 }
 
@@ -3329,7 +3340,7 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 
 		isSyncRead := false
 		handler := GetHandler(connId)
-		handler.HandleMessage(messageInfo, &message, isSyncRead)
+		handler.HandleMessage(messageInfo, &message, isSyncRead, 0)
 	}
 
 	return 0
@@ -3790,7 +3801,7 @@ func WmSendReaction(connId int, chatId string, senderId string, msgId string, em
 	} else {
 		LOG_TRACE(fmt.Sprintf("send reaction ok"))
 		fromMe := true //messageInfo.IsFromMe
-		CWmNewMessageReactionNotify(connId, chatId, msgId, senderId, emoji, BoolToInt(fromMe))
+		CWmNewMessageReactionNotify(connId, chatId, msgId, senderId, emoji, BoolToInt(fromMe), 0)
 	}
 
 	return 0

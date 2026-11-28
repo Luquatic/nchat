@@ -120,7 +120,7 @@ void WmNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p
 void WmNewMessageFileNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_FileId, char* p_FilePath,
                             int p_FileStatus, int p_Action);
 void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text,
-                                int p_FromMe);
+                                int p_FromMe, int64_t p_LiveReactionTime);
 void WmDeleteChatNotify(int p_ConnId, char* p_ChatId);
 void WmDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 void WmUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);

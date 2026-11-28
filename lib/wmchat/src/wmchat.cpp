@@ -1076,7 +1076,7 @@ void WmNewMessageFileNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p
 }
 
 void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text,
-                                int p_FromMe)
+                                int p_FromMe, int64_t p_LiveReactionTime)
 {
   WmChat* instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -1094,6 +1094,12 @@ void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, cha
     newMessageReactionsNotify->chatId = std::string(p_ChatId);
     newMessageReactionsNotify->msgId = std::string(p_MsgId);
     newMessageReactionsNotify->reactions = reactions;
+    newMessageReactionsNotify->liveReactionTime = p_LiveReactionTime;
+    if (p_LiveReactionTime != 0)
+    {
+      MessageCache::GetOneMessage(instance->GetProfileId(), newMessageReactionsNotify->chatId,
+                                  newMessageReactionsNotify->msgId, newMessageReactionsNotify->cachedTarget);
+    }
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
     deferNotifyRequest->serviceMessage = newMessageReactionsNotify;

@@ -693,6 +693,8 @@ public:
   std::string chatId;
   std::string msgId;
   Reactions reactions;
+  int64_t liveReactionTime = 0; // Unix milliseconds for an original incoming reaction addition
+  std::vector<ChatMessage> cachedTarget;
 };
 
 class AvailableReactionsNotify : public ServiceMessage

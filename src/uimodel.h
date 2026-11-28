@@ -130,7 +130,8 @@ private:
 
     std::string GetLastMessageId(const std::string& p_ProfileId, const std::string& p_ChatId);
     void UpdateChatInfoLastMessageTime(const std::string& p_ProfileId, const std::string& p_ChatId);
-    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_Notify);
+    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId,
+                               const ChatMessage* p_NotifyMessage);
     std::string GetContactName(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactNameIncludingSelf(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactListName(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_AllowId,
@@ -257,6 +258,10 @@ private:
     bool IsCurrentChatSet();
     bool SetCurrentChatIndexIfNotSet();
     void DesktopNotify(const std::string& p_Name, const std::string& p_Text);
+    void NotifyReaction(const NewMessageReactionsNotify& p_Reaction);
+    bool ShouldDesktopNotify(const std::string& p_ProfileId, const std::string& p_ChatId);
+    void NotifyFromSender(const std::string& p_ProfileId, const std::string& p_ChatId,
+                          const std::string& p_SenderId, const std::string& p_Body);
     void SetHistoryInteraction(bool p_HistoryInteraction);
     std::string GetSelectedMessageText();
     void Clear();
