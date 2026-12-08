@@ -4,10 +4,30 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
+
+func TestMediaNotificationBody(t *testing.T) {
+	caption, gifMIME, playback := "Caption stays in chat", "image/gif", true
+	for _, tc := range []struct {
+		msg  *waE2E.Message
+		want string
+	}{
+		{&waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: &caption}}, "📷 Sent a photo"},
+		{&waE2E.Message{VideoMessage: &waE2E.VideoMessage{Caption: &caption}}, "📹 Sent a video"},
+		{&waE2E.Message{PtvMessage: &waE2E.VideoMessage{}}, "📹 Sent a video"},
+		{&waE2E.Message{VideoMessage: &waE2E.VideoMessage{GifPlayback: &playback}}, "🎞️ Sent a GIF"},
+		{&waE2E.Message{ImageMessage: &waE2E.ImageMessage{Mimetype: &gifMIME}}, "🎞️ Sent a GIF"},
+		{&waE2E.Message{Conversation: &caption}, ""},
+	} {
+		if got := mediaNotificationBody(tc.msg); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
 
 func TestIncomingEventTime(t *testing.T) {
 	const millis = 1700000000123

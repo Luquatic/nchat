@@ -208,6 +208,7 @@ struct ChatMessage
   bool isEdited = false;
   bool isDeleted = false;
   bool isPinned = false;
+  std::string notificationBody; // Optional preview for live delivery; not cached.
 };
 
 enum DownloadFileAction

@@ -1261,7 +1261,7 @@ func (handler *WmEventHandler) HandleUndecryptableMessage(evt *events.Undecrypta
 	sortOffset := SortOffsetLive
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: view once placeholder", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), "" /*quotedId*/, "" /*fileId*/, "" /*filePath*/, FileStatusNone, timeSent,
-		BoolToInt(isRead), BoolToInt(false) /*isEdited*/, sortOffset)
+		BoolToInt(isRead), BoolToInt(false) /*isEdited*/, sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandlePresence(presence *events.Presence) {
@@ -1508,7 +1508,7 @@ func (handler *WmEventHandler) HandleGroupInfo(groupInfo *events.GroupInfo) {
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandleDeleteChat(deleteChat *events.DeleteChat) {
@@ -2278,7 +2278,27 @@ func (handler *WmEventHandler) HandleTextMessage(messageInfo types.MessageInfo, 
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
+}
+
+func mediaNotificationBody(msg *waE2E.Message) string {
+	if image := msg.GetImageMessage(); image != nil {
+		if strings.EqualFold(image.GetMimetype(), "image/gif") {
+			return "🎞️ Sent a GIF"
+		}
+		return "📷 Sent a photo"
+	}
+	video := msg.GetVideoMessage()
+	if video == nil {
+		video = msg.GetPtvMessage()
+	}
+	if video == nil {
+		return ""
+	}
+	if video.GetGifPlayback() || strings.EqualFold(video.GetMimetype(), "image/gif") {
+		return "🎞️ Sent a GIF"
+	}
+	return "📹 Sent a video"
 }
 
 func (handler *WmEventHandler) HandleImageMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2334,7 +2354,7 @@ func (handler *WmEventHandler) HandleImageMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: image", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, mediaNotificationBody(msg))
 }
 
 func (handler *WmEventHandler) HandleVideoMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2394,7 +2414,7 @@ func (handler *WmEventHandler) HandleVideoMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: video", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, mediaNotificationBody(msg))
 }
 
 func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2446,7 +2466,7 @@ func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: audio", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2499,7 +2519,7 @@ func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageIn
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: document", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandleStickerMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2551,7 +2571,7 @@ func (handler *WmEventHandler) HandleStickerMessage(messageInfo types.MessageInf
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: sticker", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
@@ -2648,7 +2668,7 @@ func (handler *WmEventHandler) HandleTemplateMessage(messageInfo types.MessageIn
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: template", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func (handler *WmEventHandler) HandleReactionMessage(messageInfo types.MessageInfo, msg *waE2E.Message, liveEventTime int64) {
@@ -2964,7 +2984,7 @@ func (handler *WmEventHandler) HandleUnsupportedMessage(messageInfo types.Messag
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: %s", chatId, text))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset)
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
 }
 
 func ResetTypingStatus(connId int, chatId string, userId string, fromMe bool, isSyncRead bool) {

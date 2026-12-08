@@ -968,7 +968,7 @@ void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
 
 void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe,
                          char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent,
-                         int p_IsRead, int p_IsEdited, int p_SortOffset)
+                         int p_IsRead, int p_IsEdited, int p_SortOffset, char* p_NotificationBody)
 {
   WmChat* instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -978,6 +978,7 @@ void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Se
     chatMessage.id = std::string(p_MsgId);
     chatMessage.senderId = std::string(p_SenderId);
     chatMessage.text = std::string(p_Text);
+    if (p_NotificationBody) chatMessage.notificationBody = p_NotificationBody;
     chatMessage.isOutgoing = (p_FromMe == 1);
     chatMessage.quotedId = std::string(p_QuotedId);
     chatMessage.isRead = (p_IsRead == 1);
@@ -1028,6 +1029,7 @@ void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Se
   free(p_SenderId);
   free(p_Text);
   free(p_QuotedId);
+  free(p_NotificationBody);
   free(p_FileId);
   free(p_FilePath);
 }

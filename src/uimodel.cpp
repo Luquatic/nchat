@@ -4369,7 +4369,8 @@ void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const
 
           if (ShouldDesktopNotify(p_ProfileId, p_ChatId))
           {
-            NotifyFromSender(p_ProfileId, p_ChatId, chatMessage.senderId, chatMessage.text);
+            const auto& body = chatMessage.notificationBody.empty() ? chatMessage.text : chatMessage.notificationBody;
+            NotifyFromSender(p_ProfileId, p_ChatId, chatMessage.senderId, body);
           }
         }
       }
