@@ -7,6 +7,7 @@
 - `lib/ncutil/` owns shared configuration, cache, serialization, logging, and platform utilities.
 - `lib/duchat`, `lib/wmchat`, and `lib/sgchat` implement the supported Dummy, WhatsApp, and Signal protocols. WhatsApp and Signal bridge C++ adapters to Go code in their `go/` directories.
 - Build-generated headers live under build directories, including `generated/composescript.h` and `lib/ncutil/generated/buildinfo.h`; do not edit them.
+- Telegram support was removed from next. Keep it out when merging or cherry-picking upstream changes: leave the Telegram adapter, TDLib dependency, and Telegram build and setup options removed.
 
 ## Build And Test
 
@@ -22,3 +23,17 @@
 
 - `./make.sh src` runs `go fmt` and Uncrustify across all project-owned source directories, not only changed files. It requires `uncrustify` and can produce a broad diff; inspect and retain only intentional formatting changes.
 - `src/nchat.1` is generated from `build/bin/nchat` by `./make.sh doc` using `help2man`; regenerate it when command-line help or version output changes rather than editing generated sections manually.
+
+## Agent skills
+
+### Issue tracker
+
+For reading or publishing tickets, use GitHub Issues in `Luquatic/nchat`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+For triage, use the five default labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Before exploring the codebase, follow the single-context layout and reading rules in `docs/agents/domain.md`.

@@ -29,6 +29,25 @@ func TestMediaNotificationBody(t *testing.T) {
 	}
 }
 
+func TestVoiceMessageNotificationBody(t *testing.T) {
+	voiceNote := true
+	duration, short, zero := uint32(84), uint32(5), uint32(0)
+	for _, tc := range []struct {
+		audio *waE2E.AudioMessage
+		want  string
+	}{
+		{&waE2E.AudioMessage{PTT: &voiceNote, Seconds: &duration}, "🎤 Voice message (1:24)"},
+		{&waE2E.AudioMessage{PTT: &voiceNote, Seconds: &short}, "🎤 Voice message (0:05)"},
+		{&waE2E.AudioMessage{PTT: &voiceNote}, "🎤 Voice message"},
+		{&waE2E.AudioMessage{PTT: &voiceNote, Seconds: &zero}, "🎤 Voice message"},
+		{&waE2E.AudioMessage{Seconds: &duration}, ""},
+	} {
+		if got := mediaNotificationBody(&waE2E.Message{AudioMessage: tc.audio}); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestIncomingEventTime(t *testing.T) {
 	const millis = 1700000000123
 	live := events.Message{Info: types.MessageInfo{Timestamp: time.UnixMilli(millis)}}

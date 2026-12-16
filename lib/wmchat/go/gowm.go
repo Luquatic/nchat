@@ -2308,6 +2308,13 @@ func (handler *WmEventHandler) HandleTextMessage(messageInfo types.MessageInfo, 
 }
 
 func mediaNotificationBody(msg *waE2E.Message) string {
+	if audio := msg.GetAudioMessage(); audio.GetPTT() {
+		const label = "🎤 Voice message"
+		if seconds := audio.GetSeconds(); seconds > 0 {
+			return fmt.Sprintf("%s (%d:%02d)", label, seconds/60, seconds%60)
+		}
+		return label
+	}
 	if image := msg.GetImageMessage(); image != nil {
 		if strings.EqualFold(image.GetMimetype(), "image/gif") {
 			return "🎞️ Sent a GIF"
@@ -2492,7 +2499,7 @@ func (handler *WmEventHandler) HandleAudioMessage(messageInfo types.MessageInfo,
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessagesNotify %s: audio", chatId))
 	CWmNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, "")
+		BoolToInt(isRead), BoolToInt(isEdited), sortOffset, mediaNotificationBody(msg))
 }
 
 func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageInfo, msg *waE2E.Message, isSyncRead bool, sortOffset int) {
