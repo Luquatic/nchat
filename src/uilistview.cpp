@@ -87,16 +87,20 @@ void UiListView::Draw()
   const bool emojiEnabled = m_Model->GetEmojiEnabledLocked();
   std::vector<std::string> names;
   std::vector<bool> unreads;
-  int selectedIndex = -1;
+  int activeIndex = -1;
+  int candidateIndex = -1;
   for (size_t i = 0; i < chatItems.size(); ++i)
   {
     const UiChatListItem& item = chatItems[i];
     std::string name = item.name;
-    const bool active = (item.profileId == currentChat.first) && (item.chatId == currentChat.second);
-    const bool selected = navigationFocused ?
-      ((item.profileId == candidate.profileId) && (item.chatId == candidate.chatId)) : active;
-    if (selected) selectedIndex = (int)i;
-    if (navigationFocused) name = std::string(active ? "> " : "  ") + name;
+    if ((item.profileId == currentChat.first) && (item.chatId == currentChat.second))
+    {
+      activeIndex = (int)i;
+    }
+    if (navigationFocused && (item.profileId == candidate.profileId) && (item.chatId == candidate.chatId))
+    {
+      candidateIndex = (int)i;
+    }
     if (m_Model->GetChatIsPinnedLocked(item.profileId, item.chatId))
     {
       name += " *";
@@ -130,8 +134,6 @@ void UiListView::Draw()
     context = StrUtil::TrimPadWString(context, contextWidth);
     UiDrawUtil::AddWStr(m_Win, 0, 0, context);
   }
-  wnoutrefresh(m_Win);
-
   werase(m_PaddedWin);
   wbkgd(m_PaddedWin, attribute | colorPair | ' ');
   wattron(m_PaddedWin, attribute | colorPair);
@@ -140,12 +142,19 @@ void UiListView::Draw()
   {
     int height = m_PaddedH;
     int count = names.size();
-    int index = std::max(0, selectedIndex);
-    int offset = std::min(std::max(0, index - ((height - 1) / 2)), std::max(0, count - height));
+    int scrollIndex = navigationFocused ? candidateIndex : activeIndex;
+    int offset = std::min(std::max(0, scrollIndex - ((height - 1) / 2)), std::max(0, count - height));
     int last = std::min((height + offset), count);
+    if ((candidateIndex >= offset) && (candidateIndex < last))
+    {
+      const int focusColor = UiColorConfig::GetListBorderColorPair(true /*p_Focused*/);
+      mvwaddch(m_Win, candidateIndex - offset + 1, 0, '>' | focusColor);
+    }
+
     for (int i = offset; i < last; ++i)
     {
-      if (i == index)
+      const bool active = (i == activeIndex);
+      if (active)
       {
         wattroff(m_PaddedWin, attribute);
         wattron(m_PaddedWin, attributeSelected);
@@ -166,7 +175,7 @@ void UiListView::Draw()
       std::wstring wname = StrUtil::TrimPadWString(StrUtil::ToWString(name), m_PaddedW);
 
       // selected color takes precedence over unread color for the highlighted row
-      const bool useUnreadColor = unreads[i] && !((i == index) && hasColorSelected);
+      const bool useUnreadColor = unreads[i] && !(active && hasColorSelected);
       if (useUnreadColor)
       {
         wattroff(m_PaddedWin, colorPair);
@@ -188,7 +197,7 @@ void UiListView::Draw()
         wattron(m_PaddedWin, colorPair);
       }
 
-      if (i == index)
+      if (active)
       {
         wattroff(m_PaddedWin, attributeSelected);
         wattron(m_PaddedWin, attribute);
@@ -208,5 +217,6 @@ void UiListView::Draw()
   }
 
   wattroff(m_PaddedWin, attribute | colorPair);
+  wnoutrefresh(m_Win);
   wnoutrefresh(m_PaddedWin);
 }
