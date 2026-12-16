@@ -22,6 +22,12 @@
 
 class UiView;
 
+namespace UiNotificationPolicy
+{
+  struct Context;
+  struct Effects;
+}
+
 class UiModel
 {
 private:
@@ -132,8 +138,7 @@ private:
 
     std::string GetLastMessageId(const std::string& p_ProfileId, const std::string& p_ChatId);
     void UpdateChatInfoLastMessageTime(const std::string& p_ProfileId, const std::string& p_ChatId);
-    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId,
-                               const ChatMessage* p_NotifyMessage);
+    void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactName(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactNameIncludingSelf(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactListName(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_AllowId,
@@ -259,11 +264,11 @@ private:
     void ResetMessageOffset();
     bool IsCurrentChatSet();
     bool SetCurrentChatIndexIfNotSet();
+    bool IsDesktopNotifyEnabled();
     void DesktopNotify(const std::string& p_Name, const std::string& p_Text);
-    void NotifyReaction(const NewMessageReactionsNotify& p_Reaction);
-    bool ShouldDesktopNotify(const std::string& p_ProfileId, const std::string& p_ChatId);
-    void NotifyFromSender(const std::string& p_ProfileId, const std::string& p_ChatId,
-                          const std::string& p_SenderId, const std::string& p_Body);
+    UiNotificationPolicy::Context GetNotificationContext(const std::string& p_ProfileId,
+                                                         const std::string& p_ChatId);
+    void ApplyNotification(const UiNotificationPolicy::Effects& p_Effects);
     void SetHistoryInteraction(bool p_HistoryInteraction);
     std::string GetSelectedMessageText();
     void Clear();

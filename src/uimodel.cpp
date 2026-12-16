@@ -43,7 +43,7 @@
 #include "uikeyconfig.h"
 #include "uikeyinput.h"
 #include "uimessagedialog.h"
-#include "uireactionpreview.h"
+#include "uinotificationpolicy.h"
 #include "uiskintonelistdialog.h"
 #include "uitextinputdialog.h"
 #include "uivimmotion.h"
@@ -2502,7 +2502,7 @@ void UiModel::Impl::MarkRead(const std::string& p_ProfileId, const std::string& 
   markMessageReadRequest->senderId = senderId;
   SendProtocolRequest(p_ProfileId, markMessageReadRequest);
 
-  UpdateChatInfoIsUnread(p_ProfileId, p_ChatId, nullptr);
+  UpdateChatInfoIsUnread(p_ProfileId, p_ChatId);
 
   UpdateList();
 }
@@ -2532,7 +2532,7 @@ void UiModel::Impl::OnStatusUpdate(uint32_t p_Status)
   if (isOnline != lastOnline)
   {
     static const bool desktopNotifyConnectivity = UiConfig::GetBool("desktop_notify_connectivity");
-    if (desktopNotifyConnectivity)
+    if (desktopNotifyConnectivity && IsDesktopNotifyEnabled())
     {
       DesktopNotify("Connection", isOnline ? "Online" : "Offline");
     }
@@ -3357,7 +3357,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             }
 
             UpdateChatInfoLastMessageTime(profileId, chatInfo.id);
-            UpdateChatInfoIsUnread(profileId, chatInfo.id, nullptr);
+            UpdateChatInfoIsUnread(profileId, chatInfo.id);
           }
 
           SortChats();
@@ -3374,7 +3374,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         if (newMessagesNotify->success)
         {
           bool hasMessage = false;
-          const ChatMessage* notifyMessage = nullptr;
+          std::vector<const ChatMessage*> inserted;
           const std::string& chatId = newMessagesNotify->chatId;
           if (IsChatForceHidden(chatId)) return;
           if (m_ChatInfos[profileId].count(chatId) && m_ChatInfos[profileId][chatId].isArchived) return;
@@ -3402,11 +3402,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             hasMessage = true;
             if (messages.insert({ chatMessage.id, chatMessage }).second)
             {
-              if (!newMessagesNotify->cached && !chatMessage.isOutgoing && !chatMessage.isRead &&
-                  (!notifyMessage || (chatMessage.timeSent > notifyMessage->timeSent)))
-              {
-                notifyMessage = &chatMessage;
-              }
+              inserted.push_back(&chatMessage);
               messageVec.push_back(chatMessage.id);
             }
             else
@@ -3502,7 +3498,13 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           }
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
-          UpdateChatInfoIsUnread(profileId, chatId, notifyMessage);
+          // Evaluate before replacing the prior unread state with the state of the latest stored message.
+          if (!inserted.empty() && !GetLastMessageId(profileId, chatId).empty())
+          {
+            ApplyNotification(UiNotificationPolicy::Evaluate(GetNotificationContext(profileId, chatId),
+                                                             *newMessagesNotify, inserted));
+          }
+          UpdateChatInfoIsUnread(profileId, chatId);
           SortChats();
           UpdateList();
           HomeFetchNext(profileId, chatId, (int)chatMessages.size());
@@ -3571,7 +3573,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           }
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
-          UpdateChatInfoIsUnread(profileId, chatId, nullptr);
+          UpdateChatInfoIsUnread(profileId, chatId);
           SortChats();
           UpdateList();
           UpdateHistory();
@@ -3609,7 +3611,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           mit->second.isRead = isRead;
         }
 
-        UpdateChatInfoIsUnread(profileId, chatId, nullptr);
+        UpdateChatInfoIsUnread(profileId, chatId);
         UpdateHistory();
         UpdateList();
       }
@@ -3675,22 +3677,25 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
       {
         std::shared_ptr<NewMessageReactionsNotify> newMessageReactionsNotify =
           std::static_pointer_cast<NewMessageReactionsNotify>(p_ServiceMessage);
-        if (newMessageReactionsNotify->liveReactionTime != 0)
+        const auto& chatId = newMessageReactionsNotify->chatId;
+        const auto& msgId = newMessageReactionsNotify->msgId;
+        auto& profileMessages = m_Messages[profileId];
+        const auto chat = profileMessages.find(chatId);
+        ChatMessage* target = nullptr;
+        if (chat != profileMessages.end())
         {
-          NotifyReaction(*newMessageReactionsNotify);
+          const auto message = chat->second.find(msgId);
+          if (message != chat->second.end()) target = &message->second;
         }
+        ApplyNotification(UiNotificationPolicy::Evaluate(GetNotificationContext(profileId, chatId),
+                                                         *newMessageReactionsNotify, target));
         if (!newMessageReactionsNotify->reactions.needConsolidationWithCache)
         {
-          std::string chatId = newMessageReactionsNotify->chatId;
-          std::string msgId = newMessageReactionsNotify->msgId;
-
           LOG_TRACE("new reactions for %s in %s count %d", msgId.c_str(), chatId.c_str(),
                     newMessageReactionsNotify->reactions.emojiCounts.size());
-          std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-          auto mit = messages.find(msgId);
-          if (mit != messages.end())
+          if (target)
           {
-            mit->second.reactions = newMessageReactionsNotify->reactions;
+            target->reactions = newMessageReactionsNotify->reactions;
           }
 
           UpdateHistory();
@@ -4289,94 +4294,52 @@ void UiModel::Impl::UpdateChatInfoLastMessageTime(const std::string& p_ProfileId
   }
 }
 
-bool UiModel::Impl::ShouldDesktopNotify(const std::string& p_ProfileId, const std::string& p_ChatId)
+UiNotificationPolicy::Context UiModel::Impl::GetNotificationContext(const std::string& p_ProfileId,
+                                                                   const std::string& p_ChatId)
 {
-  if (!m_TerminalActive) return UiConfig::GetBool("desktop_notify_inactive");
-  return UiConfig::GetBool(IsCurrentChat(p_ProfileId, p_ChatId) ?
-                           "desktop_notify_active_current" : "desktop_notify_active_noncurrent");
+  const auto& chats = m_ChatInfos[p_ProfileId];
+  const auto chat = chats.find(p_ChatId);
+  const auto connected = m_ConnectTime.find(p_ProfileId);
+
+  UiNotificationPolicy::Context context;
+  context.chat = (chat != chats.end()) ? &chat->second : nullptr;
+  context.connectTime = (connected != m_ConnectTime.end()) ? &connected->second : nullptr;
+  context.terminalActive = m_TerminalActive;
+  context.currentChat = IsCurrentChat(p_ProfileId, p_ChatId);
+  context.desktopEnabled = IsDesktopNotifyEnabled();
+  context.desktopInactive = UiConfig::GetBool("desktop_notify_inactive");
+  context.desktopActiveCurrent = UiConfig::GetBool("desktop_notify_active_current");
+  context.desktopActiveNoncurrent = UiConfig::GetBool("desktop_notify_active_noncurrent");
+  context.bellInactive = UiConfig::GetBool("terminal_bell_inactive");
+  context.bellActive = UiConfig::GetBool("terminal_bell_active");
+  context.mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
+  context.notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
+  context.contactName = [this, p_ProfileId](const std::string& p_Id)
+  {
+    return GetContactName(p_ProfileId, p_Id);
+  };
+  context.profileSuffix = [this, p_ProfileId]() { return GetProfileSuffix(p_ProfileId); };
+  return context;
 }
 
-void UiModel::Impl::NotifyFromSender(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                    const std::string& p_SenderId, const std::string& p_Body)
+void UiModel::Impl::ApplyNotification(const UiNotificationPolicy::Effects& p_Effects)
 {
-  std::string name = GetContactName(p_ProfileId, p_SenderId);
-  if (p_SenderId != p_ChatId) name = GetContactName(p_ProfileId, p_ChatId) + " - " + name;
-  DesktopNotify(name + GetProfileSuffix(p_ProfileId), p_Body);
+  if (p_Effects.bell) m_TriggerTerminalBell = true;
+  if (p_Effects.desktop) DesktopNotify(p_Effects.title, p_Effects.body);
 }
 
-void UiModel::Impl::NotifyReaction(const NewMessageReactionsNotify& p_Reaction)
-{
-  const auto& profileId = p_Reaction.profileId;
-  const auto& chatId = p_Reaction.chatId;
-  const auto connected = m_ConnectTime.find(profileId);
-  if ((connected == m_ConnectTime.end()) || (p_Reaction.liveReactionTime <= connected->second)) return;
-  if (!ShouldDesktopNotify(profileId, chatId)) return;
-  const auto& chats = m_ChatInfos[profileId];
-  const auto chat = chats.find(chatId);
-  if ((chat == chats.end()) || chat->second.isArchived ||
-      (chat->second.isMuted && !UiConfig::GetBool("muted_notify_unread"))) return;
-
-  const auto& senders = p_Reaction.reactions.senderEmojis;
-  if (senders.size() != 1) return;
-  const auto& reaction = *senders.begin();
-  if (reaction.first == s_ReactionsSelfId) return;
-
-  const auto& messages = m_Messages[profileId][chatId];
-  const auto it = messages.find(p_Reaction.msgId);
-  if ((it == messages.end()) && p_Reaction.cachedTarget.empty()) return;
-  const auto& target = (it != messages.end()) ? it->second : p_Reaction.cachedTarget.front();
-  const auto body = UiReactionPreview(target, reaction.second);
-  if (!body.empty()) NotifyFromSender(profileId, chatId, reaction.first, body);
-}
-
-void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                        const ChatMessage* p_NotifyMessage)
+void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
   const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
   const std::string lastMessageId = GetLastMessageId(p_ProfileId, p_ChatId);
   if (lastMessageId.empty()) return;
 
-  const ChatMessage& lastMessage = messages.at(lastMessageId);
-  const bool isUnread = !lastMessage.isOutgoing && !lastMessage.isRead;
-  std::unordered_map<std::string, ChatInfo>& profileChatInfos = m_ChatInfos[p_ProfileId];
-  if (profileChatInfos.count(p_ChatId))
+  auto& chats = m_ChatInfos[p_ProfileId];
+  const auto chat = chats.find(p_ChatId);
+  if (chat != chats.end())
   {
-    if (profileChatInfos[p_ChatId].isArchived)
-    {
-      profileChatInfos[p_ChatId].isUnread = isUnread;
-      return;
-    }
-
-    static const bool mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
-    if (mutedNotifyUnread || !profileChatInfos[p_ChatId].isMuted)
-    {
-      static const bool notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
-      if (p_NotifyMessage && (!profileChatInfos[p_ChatId].isUnread || notifyEveryUnread))
-      {
-        // Notify the fresh incoming message, not the timestamp-sorted latest message.
-        const ChatMessage& chatMessage = *p_NotifyMessage;
-        const bool receivedAfterConnect = (m_ConnectTime.count(p_ProfileId) > 0) &&
-          (chatMessage.timeSent > m_ConnectTime[p_ProfileId]);
-        if (receivedAfterConnect)
-        {
-          static const bool terminalBellActive = UiConfig::GetBool("terminal_bell_active");
-          static const bool terminalBellInactive = UiConfig::GetBool("terminal_bell_inactive");
-          bool terminalBell = m_TerminalActive ? terminalBellActive : terminalBellInactive;
-          if (terminalBell)
-          {
-            m_TriggerTerminalBell = true;
-          }
-
-          if (ShouldDesktopNotify(p_ProfileId, p_ChatId))
-          {
-            const auto& body = chatMessage.notificationBody.empty() ? chatMessage.text : chatMessage.notificationBody;
-            NotifyFromSender(p_ProfileId, p_ChatId, chatMessage.senderId, body);
-          }
-        }
-      }
-    }
-
-    profileChatInfos[p_ChatId].isUnread = isUnread;
+    const ChatMessage& lastMessage = messages.at(lastMessageId);
+    chat->second.isUnread = !lastMessage.isOutgoing && !lastMessage.isRead;
   }
 }
 
@@ -5051,11 +5014,14 @@ void UiModel::Impl::SetTerminalActive(bool p_TerminalActive)
   }
 }
 
-void UiModel::Impl::DesktopNotify(const std::string& p_Name, const std::string& p_Text)
+bool UiModel::Impl::IsDesktopNotifyEnabled()
 {
   static const bool desktopNotifyEnabled = UiConfig::GetBool("desktop_notify_enabled");
-  if (!desktopNotifyEnabled) return;
+  return desktopNotifyEnabled;
+}
 
+void UiModel::Impl::DesktopNotify(const std::string& p_Name, const std::string& p_Text)
+{
   static const std::string cmdTemplate = UiConfig::GetStr("desktop_notify_command");
   if (cmdTemplate.empty())
   {
