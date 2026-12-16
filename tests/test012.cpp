@@ -92,17 +92,20 @@ namespace
     auto batch = MessageBatch();
     batch.chatId = "group";
     batch.chatMessages = {
-      Incoming(103, "Older insertion"),
+      Incoming(102, "First insertion"),
       Incoming(104, "Caption"),
+      Incoming(103, "Later arrival with an older timestamp"),
       Incoming(105, "Already read"),
       Incoming(108, "Outgoing is the latest stored message"),
       Incoming(107, "Duplicate update")
     };
     auto& messages = batch.chatMessages;
     messages[1].notificationBody = "Sent a photo";
-    messages[2].isRead = true;
-    messages[3].isOutgoing = true;
-    const std::vector<const ChatMessage*> inserted = { &messages[0], &messages[1], &messages[2], &messages[3] };
+    messages[3].isRead = true;
+    messages[4].isOutgoing = true;
+    const std::vector<const ChatMessage*> inserted = {
+      &messages[0], &messages[1], &messages[2], &messages[3], &messages[4]
+    };
 
     const auto effects = Evaluate(state.context, batch, inserted);
     ExpectTrue(effects.desktop);
