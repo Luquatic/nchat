@@ -139,24 +139,39 @@ int UiColorConfig::GetColorPair(const std::string& p_Param)
   auto colorPair = colorPairs.find(p_Param);
   if (colorPair != colorPairs.end()) return colorPair->second;
 
-  ++colorPairId;
-  const int id = colorPairId;
-  const bool unfocusedDivider = (p_Param == "listborder_unfocused_color");
-  std::string fgConfig = m_Config.Get(unfocusedDivider ? "list_color_fg" : p_Param + "_fg");
-  std::string bgConfig = m_Config.Get(unfocusedDivider ? "listborder_color_bg" : p_Param + "_bg");
+  std::string fgConfig = m_Config.Get(p_Param + "_fg");
+  std::string bgConfig = m_Config.Get(p_Param + "_bg");
   if ((p_Param == "dialog_border_color") || (p_Param == "dialog_index_color"))
   {
     if (fgConfig.empty()) fgConfig = m_Config.Get("dialog_color_fg");
     if (bgConfig.empty()) bgConfig = m_Config.Get("dialog_color_bg");
   }
-  const int fg = GetColorId(fgConfig);
-  const int bg = GetColorId(bgConfig);
+  const int pair = InitColorPair(p_Param, fgConfig, bgConfig);
+  colorPairs[p_Param] = pair;
+  return pair;
+}
+
+int UiColorConfig::GetListBorderColorPair(bool p_Focused)
+{
+  if (!has_colors()) return 0;
+  if (p_Focused) return GetColorPair("listborder_color");
+
+  static const int unfocusedPair = InitColorPair("unfocused list border",
+                                                m_Config.Get("list_color_fg"),
+                                                m_Config.Get("listborder_color_bg"));
+  return unfocusedPair;
+}
+
+int UiColorConfig::InitColorPair(const std::string& p_Name, const std::string& p_FgConfig,
+                                const std::string& p_BgConfig)
+{
+  const int id = ++colorPairId;
+  const int fg = GetColorId(p_FgConfig);
+  const int bg = GetColorId(p_BgConfig);
   init_pair(id, fg, bg);
 
-  LOG_TRACE("color %s id %d fg %d bg %d", p_Param.c_str(), id, fg, bg);
-
-  colorPairs[p_Param] = COLOR_PAIR(id);
-  return colorPairs[p_Param];
+  LOG_TRACE("color %s id %d fg %d bg %d", p_Name.c_str(), id, fg, bg);
+  return COLOR_PAIR(id);
 }
 
 bool UiColorConfig::HasColor(const std::string& p_Param)

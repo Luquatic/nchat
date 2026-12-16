@@ -55,6 +55,7 @@ private:
     void VimKeyHandler(wint_t p_Key);
     void VimNormalKey(wint_t p_Key);
     void ResetVimPendingCommand();
+    void ClearVimVisualSelection();
     void SetVimInsertMode(bool p_Insert);
     bool GetVimInsertMode() const { return m_VimInsertMode; }
     bool GetVimMode() const { return m_VimMode; }
@@ -74,7 +75,7 @@ private:
     void VimRepeatLast(int p_Count);
     std::vector<UiChatListItem> GetChatListItems();
     void FocusChatNavigation();
-    void OpenChatNavigationCandidate();
+    void OpenChatNavigationCandidate(bool p_RefreshCurrentChat);
     void ChatNavigationKeyHandler(wint_t p_Key);
     void CancelChatNavigation();
     bool GetChatNavigationFocused() const { return m_ChatNavigation.IsFocused(); }

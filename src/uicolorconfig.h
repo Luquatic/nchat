@@ -18,12 +18,15 @@ public:
   static void Init();
   static void Cleanup();
   static int GetColorPair(const std::string& p_Param); // ex: "top_color"
+  static int GetListBorderColorPair(bool p_Focused);
   static bool HasColor(const std::string& p_Param); // ex: "list_color_selected"
   static int GetUserColorPair(const std::string& p_Param, const std::string& p_UserId);
   static bool IsUserColor(const std::string& p_Param); // ex: "top_color"
   static int GetAttribute(const std::string& p_Param); // ex: "top_attr"
 
 private:
+  static int InitColorPair(const std::string& p_Name, const std::string& p_FgConfig,
+                           const std::string& p_BgConfig);
   static int GetColorId(const std::string& p_Str);
   static void HexToRGB(const std::string p_Str, uint32_t& p_R, uint32_t& p_G, uint32_t& p_B);
   static size_t CalcChecksum(const std::string& p_Str);

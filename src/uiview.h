@@ -75,7 +75,7 @@ private:
   bool m_StatusEnabled = true;
   bool m_ListEnabled = true;
   const bool m_HistoryEnabled = true;
-  int m_ListWidth = 14;
+  int m_ListWidth;
   int m_EntryHeight = 4;
 
   friend class UiModel;

@@ -8,6 +8,7 @@
 #include "uikeyconfig.h"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <vector>
 
@@ -390,6 +391,11 @@ std::vector<std::string> UiKeyConfig::SplitKeyList(const std::string& p_KeyList)
   return keyNames;
 }
 
+bool UiKeyConfig::IsPlainKey(const std::string& p_KeyName)
+{
+  return (p_KeyName.size() == 1) && std::isprint(static_cast<unsigned char>(p_KeyName.front()));
+}
+
 int UiKeyConfig::GetOffsettedKeyCode(int p_KeyCode, bool p_IsFunctionKey)
 {
   static const int functionKeyOffset = UiKeyConfig::GetFunctionKeyOffset();
@@ -440,7 +446,7 @@ int UiKeyConfig::GetKeyCode(const std::string& p_KeyName)
     keyCode = strtol(p_KeyName.c_str(), 0, 16);
     LOG_TRACE("map '%s' to code 0x%x", p_KeyName.c_str(), keyCode);
   }
-  else if ((p_KeyName.size() == 1) && isprint((int)p_KeyName.at(0)))
+  else if (IsPlainKey(p_KeyName))
   {
     keyCode = (int)p_KeyName.at(0);
     LOG_TRACE("map '%s' to code 0x%x", p_KeyName.c_str(), keyCode);

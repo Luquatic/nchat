@@ -120,7 +120,13 @@ The divider uses the read-row foreground until the list or filter takes focus,
 when it uses the theme's configured divider foreground.
 
 If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
-`focus_chat_list` in `key.conf`.
+`focus_chat_list` in `key.conf`. If you previously used a custom `goto_chat`
+binding in Vim mode, move it to `focus_chat_list`. `goto_chat` still opens the
+legacy picker when `vim_mode=0`.
+
+The old default `Ctrl-L` list toggle moves to `Alt-L` automatically. Custom
+`toggle_list` bindings are kept and take precedence over a conflicting focus
+shortcut; rebind the affected focus shortcut to use both actions.
 
 Interactive Commands for Selected Message:
 
@@ -780,7 +786,8 @@ example `w3m -o confirm_qq=false '%1'` and `see '%1'`.
 
 ### list_enabled
 
-Specifies whether to display chat list. Controlled by Ctrl-l in run-time.
+Specifies whether to display the chat list. Use `Alt-L` to toggle it at runtime
+or set a custom `toggle_list` binding in `key.conf`.
 
 ### list_width
 
@@ -970,7 +977,7 @@ Supported commands in normal mode:
 | Group | Commands |
 | ----- | -------- |
 | Motions | `h j k l 0 ^ $`, `gg G` (first/last line), `w e b W E B`, `( )` (sentence), `{ }` (paragraph), `f F t T` |
-| Navigation | `/` (focus chat list), `J K` (newer/older message) |
+| Navigation | `J K` (newer/older message) |
 | Operators | `d c y` + any motion; `dd cc yy` (line); `D C` (to end of line) |
 | Edit | `x X`, `s S` (substitute), `o O` (open line), `p P` (paste), `u` (undo) |
 | Modes | `i a A I` (insert), `v` (visual), `vig` (select all), `Esc` (normal) |
@@ -980,13 +987,17 @@ Visual mode (`v`) highlights the selection and applies `d c y x` to it.
 `vig` selects the entire compose buffer regardless of the cursor position.
 Up and Down navigate message history in both insert and normal modes.
 
-In the focused chat list, `j`/`k` and the arrow keys move the candidate without
-changing the active chat, `gg`/`G` move to the first/last visible chat, and
-Enter or `l` opens it. `/` enters fuzzy filtering; while typing, use Up/Down or
-`Ctrl-n`/`Ctrl-p` to move through matches. Escape returns from filter input to
-list navigation, while Escape or `q` leaves the list without changing chats.
-`Ctrl-x` clears the current filter. Candidate matches are ranked by contiguous,
-word-boundary, early, and tightly grouped characters.
+Use `Ctrl-H` to focus the chat list from any composer mode. In the focused list,
+`j`/`k` and the arrow keys move the highlight without changing the active chat;
+`gg`/`G` move to the first/last visible chat. `/` enters fuzzy filtering from the
+list. While typing, use Up/Down or `Ctrl-N`/`Ctrl-P` to move through matches, and
+`Ctrl-X` to clear the filter. Escape leaves filter input, clears the filter, then
+returns to the composer on successive presses. `q` returns to the composer
+outside filter input.
+
+Enter and `Ctrl-L` open the highlighted chat. If there is no highlight,
+`Ctrl-L` returns to the composer in the current chat. Candidate matches are ranked
+by contiguous, word-boundary, early, and tightly grouped characters.
 
 When `vim_mode=0`, chat selection remains in the modal picker.
 

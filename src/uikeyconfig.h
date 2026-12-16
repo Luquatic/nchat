@@ -23,6 +23,7 @@ public:
   static std::string GetKeyName(int p_KeyCode);
   static std::string GetKeySequence(int p_KeyCode);
   static std::vector<std::string> SplitKeyList(const std::string& p_KeyList);
+  static bool IsPlainKey(const std::string& p_KeyName);
   static int GetOffsettedKeyCode(int p_KeyCode, bool p_IsFunctionKey);
   static std::map<std::string, std::string> GetMap();
 

@@ -132,11 +132,20 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
-  static std::vector<std::wstring> vimNormalPreHelpItems = []()
+  static const std::vector<std::wstring> vimComposerHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
-    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
+    if (UiKeyConfig::GetKey("focus_chat_list") != UiKeyConfig::GetKey("toggle_list"))
+    {
+      AppendHelpItem("focus_chat_list", "ChatList", helpItems);
+    }
     AppendHelpItem("send_msg", "Send", helpItems);
+    return helpItems;
+  }();
+
+  static std::vector<std::wstring> vimNormalPreHelpItems = []()
+  {
+    std::vector<std::wstring> helpItems = vimComposerHelpItems;
     // helpItems.push_back(L"u Undo");
     // helpItems.push_back(L"vig SelectAll");
     // helpItems.push_back(L"j/k Chats");
@@ -154,9 +163,7 @@ void UiHelpView::Draw()
 
   static std::vector<std::wstring> vimInsertPreHelpItems = []()
   {
-    std::vector<std::wstring> helpItems;
-    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
-    AppendHelpItem("send_msg", "Send", helpItems);
+    std::vector<std::wstring> helpItems = vimComposerHelpItems;
     helpItems.push_back(L"Up/Down Messages");
     AppendHelpItem("react", "React", helpItems);
     AppendHelpItem("transfer", "SendMedia", helpItems);
@@ -165,9 +172,7 @@ void UiHelpView::Draw()
 
   static std::vector<std::wstring> vimVisualPreHelpItems = []()
   {
-    std::vector<std::wstring> helpItems;
-    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
-    AppendHelpItem("send_msg", "Send", helpItems);
+    std::vector<std::wstring> helpItems = vimComposerHelpItems;
     // helpItems.push_back(L"Esc Normal");
     // helpItems.push_back(L"vig SelectAll");
     helpItems.push_back(L"h/j/k/l/w/b Select");
@@ -177,11 +182,21 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
+  static const std::vector<std::wstring> chatListOpenHelpItems = []()
+  {
+    std::vector<std::wstring> helpItems;
+    if (UiKeyConfig::GetKey("focus_composer") != UiKeyConfig::GetKey("toggle_list"))
+    {
+      AppendHelpItem("focus_composer", "Open/Back", helpItems);
+    }
+    AppendHelpItem("ok", "Open", helpItems);
+    return helpItems;
+  }();
+
   static std::vector<std::wstring> chatNavigationHelpItems = []()
   {
     std::vector<std::wstring> helpItems = { L"j/k Navigate", L"/ Filter" };
-    AppendHelpItem("focus_composer", "Open/Back", helpItems);
-    AppendHelpItem("ok", "Open", helpItems);
+    helpItems.insert(helpItems.end(), chatListOpenHelpItems.begin(), chatListOpenHelpItems.end());
     helpItems.push_back(L"Esc/q Back");
     AppendHelpItem("toggle_list", "TgList", helpItems);
     return helpItems;
@@ -189,10 +204,14 @@ void UiHelpView::Draw()
 
   static std::vector<std::wstring> chatFilterHelpItems = []()
   {
-    std::vector<std::wstring> helpItems;
-    AppendHelpItem("focus_composer", "Open/Back", helpItems);
-    AppendHelpItem("ok", "Open", helpItems);
-    helpItems.push_back(L"↑/↓ or Ctrl-n/p Navigate");
+    std::vector<std::wstring> helpItems = chatListOpenHelpItems;
+    std::vector<std::string> navigationKeys = { GetKeyDisplay("up"), GetKeyDisplay("down") };
+    navigationKeys.erase(std::remove(navigationKeys.begin(), navigationKeys.end(), ""),
+                         navigationKeys.end());
+    const std::string configuredKeys = StrUtil::Join(navigationKeys, "/");
+    const std::string fixedHelp = "Ctrl-n/p Navigate";
+    helpItems.push_back(StrUtil::ToWString(configuredKeys.empty() ? fixedHelp :
+                                         configuredKeys + " or " + fixedHelp));
     helpItems.push_back(L"Esc List");
     helpItems.push_back(L"Ctrl-x Clear");
     AppendHelpItem("toggle_list", "TgList", helpItems);
@@ -466,8 +485,9 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
 {
   if (p_Func == "abc") return "abc";
 
-  const std::string keyName = UiKeyConfig::SplitKeyList(UiKeyConfig::GetStr(p_Func)).at(0);
-  if ((keyName.size() == 1) && StrUtil::IsValidTextKey(keyName.at(0)))
+  const std::vector<std::string> keyNames = UiKeyConfig::SplitKeyList(UiKeyConfig::GetStr(p_Func));
+  const std::string& keyName = keyNames.front();
+  if ((keyNames.size() == 1) && UiKeyConfig::IsPlainKey(keyName))
   {
     return keyName;
   }

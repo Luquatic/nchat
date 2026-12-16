@@ -11,12 +11,14 @@
 
 namespace UiListLayout
 {
+  constexpr int MinWidth = 3;
+  constexpr int DefaultWidth = 14;
+
   inline int VisibleWidth(int p_ScreenWidth, int p_RequestedWidth)
   {
-    static const int minListWidth = 3;
     static const int reservedChatWidth = 2; // border plus one chat column
-    if ((p_RequestedWidth < minListWidth) ||
-        (p_ScreenWidth < minListWidth + reservedChatWidth)) return 0;
+    if ((p_RequestedWidth < MinWidth) ||
+        (p_ScreenWidth < MinWidth + reservedChatWidth)) return 0;
     return std::min(p_RequestedWidth, p_ScreenWidth - reservedChatWidth);
   }
 }

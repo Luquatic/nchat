@@ -24,13 +24,13 @@
 
 UiView::UiView(UiModel* p_UiModel)
   : m_UiModel(p_UiModel)
+  , m_ListWidth(UiConfig::GetNum("list_width"))
 {
   m_EmojiEnabled = UiConfig::GetBool("emoji_enabled");
   m_HelpEnabled = UiConfig::GetBool("help_enabled");
   m_ListEnabled = UiConfig::GetBool("list_enabled");
   m_StatusEnabled = UiConfig::GetBool("status_enabled");
   m_TopEnabled = UiConfig::GetBool("top_enabled");
-  m_ListWidth = UiConfig::GetNum("list_width");
   m_EntryHeight = std::max(1, UiConfig::GetNum("entry_height"));
 }
 
@@ -185,7 +185,8 @@ bool UiView::EnsureListVisible()
 {
   if (IsListVisible()) return true;
 
-  const int requestedWidth = (m_ListWidth < 3) ? 14 : m_ListWidth;
+  const int requestedWidth = (m_ListWidth < UiListLayout::MinWidth) ?
+    UiListLayout::DefaultWidth : m_ListWidth;
   if (GetVisibleListWidth(requestedWidth) == 0) return false;
 
   m_ListEnabled = true;

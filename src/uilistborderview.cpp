@@ -24,9 +24,7 @@ void UiListBorderView::Draw()
 
   curs_set(0);
 
-  static const int focusedColor = UiColorConfig::GetColorPair("listborder_color");
-  static const int unfocusedColor = UiColorConfig::GetColorPair("listborder_unfocused_color");
-  const int colorPair = m_Model->GetChatNavigationFocusedLocked() ? focusedColor : unfocusedColor;
+  const int colorPair = UiColorConfig::GetListBorderColorPair(m_Model->GetChatNavigationFocusedLocked());
   static int attribute = UiColorConfig::GetAttribute("listborder_attr");
 
   werase(m_Win);
