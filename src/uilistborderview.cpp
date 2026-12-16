@@ -10,6 +10,7 @@
 #include <ncurses.h>
 
 #include "uicolorconfig.h"
+#include "uimodel.h"
 
 UiListBorderView::UiListBorderView(const UiViewParams& p_Params)
   : UiViewBase(p_Params)
@@ -23,7 +24,9 @@ void UiListBorderView::Draw()
 
   curs_set(0);
 
-  static int colorPair = UiColorConfig::GetColorPair("listborder_color");
+  static const int focusedColor = UiColorConfig::GetColorPair("listborder_color");
+  static const int unfocusedColor = UiColorConfig::GetColorPair("listborder_unfocused_color");
+  const int colorPair = m_Model->GetChatNavigationFocusedLocked() ? focusedColor : unfocusedColor;
   static int attribute = UiColorConfig::GetAttribute("listborder_attr");
 
   werase(m_Win);

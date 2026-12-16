@@ -141,8 +141,9 @@ int UiColorConfig::GetColorPair(const std::string& p_Param)
 
   ++colorPairId;
   const int id = colorPairId;
-  std::string fgConfig = m_Config.Get(p_Param + "_fg");
-  std::string bgConfig = m_Config.Get(p_Param + "_bg");
+  const bool unfocusedDivider = (p_Param == "listborder_unfocused_color");
+  std::string fgConfig = m_Config.Get(unfocusedDivider ? "list_color_fg" : p_Param + "_fg");
+  std::string bgConfig = m_Config.Get(unfocusedDivider ? "listborder_color_bg" : p_Param + "_bg");
   if ((p_Param == "dialog_border_color") || (p_Param == "dialog_index_color"))
   {
     if (fgConfig.empty()) fgConfig = m_Config.Get("dialog_color_fg");

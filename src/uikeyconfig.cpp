@@ -231,7 +231,7 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "find_next", "\\33\\77" }, // alt/opt-?
     { "toggle_emoji", "KEY_CTRLY" },
     { "toggle_help", "KEY_CTRLG" },
-    { "toggle_list", "KEY_CTRLL" },
+    { "toggle_list", "\\33\\154" }, // alt/opt-l
     { "toggle_top", "KEY_NONE" },
     { "next_chat", "KEY_TAB" },
     { "prev_chat", "KEY_BTAB" },
@@ -250,6 +250,8 @@ void UiKeyConfig::Init(bool p_MapKeys)
     { "select_skin_tone", "\\33\\153" }, // alt/opt-k
     { "select_contact", "\\33\\156" }, // alt/opt-n
     { "forward_msg", "\\33\\162" }, // alt/opt-r
+    { "focus_chat_list", "KEY_CTRLH" },
+    { "focus_composer", "KEY_CTRLL" },
     { "goto_chat", "/" },
     { "other_commands_help", "KEY_CTRL]" },
     { "decrease_list_width", "\\33\\54" }, // alt/opt-,
@@ -282,12 +284,13 @@ void UiKeyConfig::Init(bool p_MapKeys)
     m_Config.Delete("clear");
   }
 
-  // migrate legacy terminal-specific defaults to current portable defaults
+  // migrate legacy key bindings to current defaults
   static const std::map<std::string, std::set<std::string>> legacyDefaults =
   {
     { "backward_word", { "\\33\\142", "\\4001040", "\\1040" } },
     { "forward_word", { "\\33\\146", "\\4001057", "\\1057" } },
     { "kill_word", { "\\33\\50", "\\4001006", "\\1006" } },
+    { "toggle_list", { "KEY_CTRLL" } },
   };
   for (const auto& legacyDefault : legacyDefaults)
   {

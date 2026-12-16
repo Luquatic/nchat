@@ -54,6 +54,8 @@ protected:
   void Draw();
 
 private:
+  int GetVisibleListWidth(int p_RequestedWidth) const;
+
   UiModel* m_UiModel = nullptr;
 
   std::shared_ptr<UiScreen> m_UiScreen;

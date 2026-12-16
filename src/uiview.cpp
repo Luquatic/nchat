@@ -51,9 +51,8 @@ void UiView::Init()
   }
   m_UiScreen = std::make_shared<UiScreen>();
 
-  const int listWidth = UiListLayout::VisibleWidth(m_UiScreen->W(), m_ListEnabled ? m_ListWidth : 0);
-  const int listHeight = m_UiScreen->H() - (m_TopEnabled ? 1 : 0) - (m_HelpEnabled ? 1 : 0);
-  const bool listVisible = (listWidth > 0) && (listHeight >= 3);
+  const int listWidth = GetVisibleListWidth(m_ListEnabled ? m_ListWidth : 0);
+  const bool listVisible = (listWidth > 0);
   const int chatX = listVisible ? listWidth + 1 : 0;
   const int chatWidth = m_UiScreen->W() - chatX;
 
@@ -184,11 +183,22 @@ bool UiView::GetListEnabled()
 
 bool UiView::EnsureListVisible()
 {
+  if (IsListVisible()) return true;
+
+  const int requestedWidth = (m_ListWidth < 3) ? 14 : m_ListWidth;
+  if (GetVisibleListWidth(requestedWidth) == 0) return false;
+
   m_ListEnabled = true;
-  if (m_ListWidth < 3) m_ListWidth = 14;
-  const int visibleWidth = UiListLayout::VisibleWidth(m_UiScreen->W(), m_ListWidth);
-  if (visibleWidth == 0) return false;
-  return true;
+  m_ListWidth = requestedWidth;
+  Init();
+  return IsListVisible();
+}
+
+int UiView::GetVisibleListWidth(int p_RequestedWidth) const
+{
+  const int listHeight = m_UiScreen->H() - (m_TopEnabled ? 1 : 0) - (m_HelpEnabled ? 1 : 0);
+  if (listHeight < 3) return 0;
+  return UiListLayout::VisibleWidth(m_UiScreen->W(), p_RequestedWidth);
 }
 
 bool UiView::IsListVisible()
@@ -199,6 +209,7 @@ bool UiView::IsListVisible()
 void UiView::SetListDirty(bool p_Dirty)
 {
   m_UiListView->SetDirty(p_Dirty);
+  m_UiListBorderView->SetDirty(p_Dirty);
 }
 
 void UiView::SetStatusDirty(bool p_Dirty)

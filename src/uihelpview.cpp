@@ -135,6 +135,7 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimNormalPreHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
+    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
     AppendHelpItem("send_msg", "Send", helpItems);
     // helpItems.push_back(L"u Undo");
     // helpItems.push_back(L"vig SelectAll");
@@ -154,6 +155,7 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimInsertPreHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
+    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
     AppendHelpItem("send_msg", "Send", helpItems);
     helpItems.push_back(L"Up/Down Messages");
     AppendHelpItem("react", "React", helpItems);
@@ -164,6 +166,7 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimVisualPreHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
+    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
     AppendHelpItem("send_msg", "Send", helpItems);
     // helpItems.push_back(L"Esc Normal");
     // helpItems.push_back(L"vig SelectAll");
@@ -174,13 +177,27 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
-  static std::vector<std::wstring> chatNavigationHelpItems = {
-    L"j/k Navigate", L"/ Filter", L"Enter/l Open", L"Esc/q Back"
-  };
+  static std::vector<std::wstring> chatNavigationHelpItems = []()
+  {
+    std::vector<std::wstring> helpItems = { L"j/k Navigate", L"/ Filter" };
+    AppendHelpItem("focus_composer", "Open/Back", helpItems);
+    AppendHelpItem("ok", "Open", helpItems);
+    helpItems.push_back(L"Esc/q Back");
+    AppendHelpItem("toggle_list", "TgList", helpItems);
+    return helpItems;
+  }();
 
-  static std::vector<std::wstring> chatFilterHelpItems = {
-    L"Ctrl-n/p Navigate", L"Enter Open", L"Esc Normal", L"Ctrl-x Clear"
-  };
+  static std::vector<std::wstring> chatFilterHelpItems = []()
+  {
+    std::vector<std::wstring> helpItems;
+    AppendHelpItem("focus_composer", "Open/Back", helpItems);
+    AppendHelpItem("ok", "Open", helpItems);
+    helpItems.push_back(L"↑/↓ or Ctrl-n/p Navigate");
+    helpItems.push_back(L"Esc List");
+    helpItems.push_back(L"Ctrl-x Clear");
+    AppendHelpItem("toggle_list", "TgList", helpItems);
+    return helpItems;
+  }();
 
   static std::vector<std::wstring> legacySelectHelpItems = []()
   {
@@ -450,7 +467,11 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
   if (p_Func == "abc") return "abc";
 
   const std::string keyName = UiKeyConfig::SplitKeyList(UiKeyConfig::GetStr(p_Func)).at(0);
-  if ((keyName.size() == 9) && (keyName.substr(0, 8) == "KEY_CTRL"))
+  if ((keyName.size() == 1) && StrUtil::IsValidTextKey(keyName.at(0)))
+  {
+    return keyName;
+  }
+  else if ((keyName.size() == 9) && (keyName.substr(0, 8) == "KEY_CTRL"))
   {
     static const std::string helpPrefixCtrl = UiConfig::GetStr("help_prefix_ctrl");
     return helpPrefixCtrl + keyName.substr(8, 1);

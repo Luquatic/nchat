@@ -59,7 +59,6 @@ private:
     bool GetVimInsertMode() const { return m_VimInsertMode; }
     bool GetVimMode() const { return m_VimMode; }
     bool GetVimVisual() const { return m_VimVisual; }
-    bool CanFocusChatNavigation() const;
     int GetVimVisualAnchor() const { return m_VimVisualAnchor; }
     // Motion engine: returns target index for a motion; sets p_Inclusive/p_Linewise.
     // p_Valid=false means motion failed (e.g. find char not found) — abort operator.
@@ -75,6 +74,7 @@ private:
     void VimRepeatLast(int p_Count);
     std::vector<UiChatListItem> GetChatListItems();
     void FocusChatNavigation();
+    void OpenChatNavigationCandidate();
     void ChatNavigationKeyHandler(wint_t p_Key);
     void CancelChatNavigation();
     bool GetChatNavigationFocused() const { return m_ChatNavigation.IsFocused(); }

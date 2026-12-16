@@ -555,12 +555,7 @@ void UiModel::Impl::OnKeyToggleHelp()
 void UiModel::Impl::OnKeyToggleList()
 {
   AnyUserKeyInput();
-  if (m_ChatNavigation.IsFocused())
-  {
-    UiKeyInput::CancelPastes();
-    m_ChatNavigation.Cancel();
-    m_ChatNavigationPendingG = false;
-  }
+  if (m_ChatNavigation.IsFocused()) CancelChatNavigation();
   m_View->SetListEnabled(!m_View->GetListEnabled());
   ReinitView();
 }
@@ -959,24 +954,17 @@ void UiModel::Impl::FocusChatNavigation()
   if (m_EditMessageActive) return;
 
   if (!m_View->EnsureListVisible()) return;
-  ReinitView();
-  if (!m_View->IsListVisible()) return;
 
+  AnyUserKeyInput();
   UiKeyInput::CancelPastes();
   ResetVimPendingCommand();
+  m_VimInsertEscapeTimeMs = 0;
   const std::vector<UiChatListItem> items = GetChatListItems();
   m_ChatNavigation.Focus(items, m_CurrentChat.first, m_CurrentChat.second);
   m_ChatNavigationPendingG = false;
   UpdateList(false);
   UpdateHelp();
   UpdateEntry();
-}
-
-bool UiModel::Impl::CanFocusChatNavigation() const
-{
-  return m_VimMode && !m_VimInsertMode && !m_VimVisual &&
-    (m_VimPendingKey == 0) && !m_VimPendingG && (m_VimPendingFind == 0) &&
-    (m_VimPendingTextObj == 0) && !m_VimPendingReplace;
 }
 
 void UiModel::Impl::CancelChatNavigation()
@@ -987,6 +975,20 @@ void UiModel::Impl::CancelChatNavigation()
   UpdateList(false);
   UpdateHelp();
   UpdateEntry();
+}
+
+void UiModel::Impl::OpenChatNavigationCandidate()
+{
+  const bool hasCandidate = m_ChatNavigation.HasCandidate();
+  const UiChatListItem candidate = m_ChatNavigation.GetCandidate();
+  const auto chat = std::make_pair(candidate.profileId, candidate.chatId);
+  CancelChatNavigation();
+  if (!hasCandidate || (chat == m_CurrentChat)) return;
+
+  m_VimVisual = false;
+  m_VimVisualLinewise = false;
+  m_VimVisualAnchor = 0;
+  GotoChat(chat);
 }
 
 std::vector<UiChatListItem> UiModel::Impl::GetChatNavigationVisibleItems()
@@ -1016,19 +1018,14 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
   }
   else if (!filtering && (p_Key == L'q'))
   {
-    m_ChatNavigation.Cancel();
+    CancelChatNavigation();
+    return;
   }
-  else if ((p_Key == keyOk) || (!filtering && (p_Key == L'l')))
+  else if (p_Key == keyOk)
   {
-    if (m_ChatNavigation.HasCandidate())
-    {
-      const UiChatListItem candidate = m_ChatNavigation.GetCandidate();
-      UiKeyInput::CancelPastes();
-      m_ChatNavigation.Cancel();
-      m_ChatNavigationPendingG = false;
-      GotoChat(std::make_pair(candidate.profileId, candidate.chatId));
-      return;
-    }
+    if (m_ChatNavigation.HasCandidate()) OpenChatNavigationCandidate();
+    else m_ChatNavigationPendingG = false;
+    return;
   }
   else if (!filtering && m_ChatNavigationPendingG)
   {
@@ -5921,6 +5918,8 @@ void UiModel::KeyHandler(wint_t p_Key)
   static wint_t keyFindNext = UiKeyConfig::GetKey("find_next");
 
   static wint_t keyForwardMsg = UiKeyConfig::GetKey("forward_msg");
+  static wint_t keyFocusChatList = UiKeyConfig::GetKey("focus_chat_list");
+  static wint_t keyFocusComposer = UiKeyConfig::GetKey("focus_composer");
   static wint_t keyGotoChat = UiKeyConfig::GetKey("goto_chat");
 
   static wint_t keyToggleList = UiKeyConfig::GetKey("toggle_list");
@@ -5943,18 +5942,26 @@ void UiModel::KeyHandler(wint_t p_Key)
   static wint_t keyDescribeImage = UiKeyConfig::GetKey("describe_image");
   static wint_t keySelectMention = UiKeyConfig::GetKey("select_mention");
 
-  bool isGotoChat = (p_Key == keyGotoChat);
+  bool vimMode = false;
   bool chatNavigationFocused = false;
-  if (isGotoChat && iswprint(keyGotoChat))
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    isGotoChat = !GetImpl().GetVimMode() || GetImpl().CanFocusChatNavigation();
+    vimMode = GetImpl().GetVimMode();
     chatNavigationFocused = GetImpl().GetChatNavigationFocused();
-  }
-  else
-  {
-    std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    chatNavigationFocused = GetImpl().GetChatNavigationFocused();
+    if (vimMode && (p_Key == keyFocusChatList))
+    {
+      if (!chatNavigationFocused) GetImpl().FocusChatNavigation();
+      return;
+    }
+    if (vimMode && (p_Key == keyFocusComposer))
+    {
+      if (chatNavigationFocused)
+      {
+        GetImpl().AnyUserKeyInput();
+        GetImpl().OpenChatNavigationCandidate();
+      }
+      return;
+    }
   }
 
   if (p_Key == keyTerminalResize)
@@ -6180,7 +6187,7 @@ void UiModel::KeyHandler(wint_t p_Key)
   {
     OnKeyForwardMsg();
   }
-  else if (isGotoChat)
+  else if (!vimMode && (p_Key == keyGotoChat))
   {
     OnKeyGotoChat();
   }
@@ -6599,12 +6606,6 @@ void UiModel::OnKeyGotoChat()
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     if (GetImpl().GetEditMessageActive()) return;
-    if (GetImpl().GetVimMode())
-    {
-      if (!GetImpl().CanFocusChatNavigation()) return;
-      GetImpl().FocusChatNavigation();
-      return;
-    }
   }
 
   // Open modal dialog without model mutex held

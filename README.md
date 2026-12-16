@@ -39,7 +39,8 @@ Fork-specific defaults
 - Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
 - In Normal mode, `h`/`j`/`k`/`l` move through the compose entry,
   `gg`/`G` move to the first/last compose line, and `J`/`K` select a newer/older message
-- `/` focuses the chat sidebar; use `j`/`k` to browse and `/` again to fuzzy-filter
+- `Ctrl-H` focuses the chat list from any composer mode; `Ctrl-L` opens the
+  highlighted chat and returns to the composer
 - The status and help bars adapt to the active Vim mode
 - `Alt-u` describes the selected image when `describe_image_command` is set
 
@@ -79,8 +80,9 @@ Interactive Commands:
     Sh-Tab      previous chat
     Ctrl-f      jump to unread chat
     Ctrl-g      toggle show help bar
-    Ctrl-l      toggle show contact list
-    /           focus chat list (Vim Normal mode)
+    Ctrl-h      show and focus chat list (Vim mode)
+    Ctrl-l      open highlighted chat and return to composer (Vim mode)
+    /           open the chat picker (non-Vim mode)
     Ctrl-p      toggle show top bar
     Ctrl-q      quit
     Ctrl-s      insert emoji
@@ -95,6 +97,7 @@ Interactive Commands:
     Alt-d       delete/leave current chat
     Alt-e       external editor compose
     Alt-i       auto-compose reply
+    Alt-l       show or hide chat list
     Alt-n       search contacts
     Alt-p       pin/unpin current chat
     Alt-t       external telephone call
@@ -103,6 +106,21 @@ Interactive Commands:
     Alt-$       external spell check
     Alt-,       decrease contact list width
     Alt-.       increase contact list width
+
+In Vim mode, `Ctrl-H` shows the chat list if it fits and gives it focus. Use
+`j`/`k` or the arrow keys to browse without changing the active chat. Press
+`/` in the focused list to fuzzy-filter; while typing, `j` and `k` are text,
+and the arrows or `Ctrl-N`/`Ctrl-P` move through matches.
+
+Press `Ctrl-L` (even while typing a filter) or `Enter` to open the highlighted
+chat. If nothing is highlighted, `Ctrl-L` returns to the current chat.
+`Esc` first leaves filter input, then clears any remaining filter, then leaves
+the list; `q` leaves the list immediately when you are not typing a filter.
+The divider uses the read-row foreground until the list or filter takes focus,
+when it uses the theme's configured divider foreground.
+
+If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
+`focus_chat_list` in `key.conf`.
 
 Interactive Commands for Selected Message:
 
@@ -1001,6 +1019,8 @@ This configuration file holds user interface key bindings. Default content:
     ext_edit=\33\145
     find=\33\57
     find_next=\33\77
+    focus_chat_list=KEY_CTRLH
+    focus_composer=KEY_CTRLL
     forward_msg=\33\162
     forward_word=\33\133\61\73\63\103,\33\146,\33\133\61\73\71\103,\33\33\133\103,\33\33\117\103
     goto_chat=/
@@ -1038,7 +1058,7 @@ This configuration file holds user interface key bindings. Default content:
     terminal_resize=KEY_RESIZE
     toggle_emoji=KEY_CTRLY
     toggle_help=KEY_CTRLG
-    toggle_list=KEY_CTRLL
+    toggle_list=\33\154
     toggle_top=KEY_NONE
     transfer=KEY_CTRLT
     unread_chat=KEY_CTRLF
