@@ -94,14 +94,8 @@ void UiHistoryView::Draw()
   const bool emojiEnabled = m_Model->GetEmojiEnabledLocked();
   static const bool developerMode = AppUtil::GetDeveloperMode();
 
-  std::vector<std::string>& messageVec =
-    m_Model->GetMessageVecLocked(currentChat.first, currentChat.second);
-  std::unordered_map<std::string, ChatMessage>& messages =
-    m_Model->GetMessagesLocked(currentChat.first, currentChat.second);
-  const int messageOffset = std::max(m_Model->GetMessageOffsetLocked(currentChat.first, currentChat.second), 0);
-  const int messageSelectionOffset =
-    std::max(m_Model->GetMessageSelectionOffsetLocked(currentChat.first, currentChat.second), 0);
-  const int firstMessageOffset = std::min(messageOffset, (int)messageVec.size());
+  const UiChatHistory& history = m_Model->GetCurrentHistoryLocked();
+  const bool selectionActive = m_Model->GetSelectMessageActiveLocked();
 
   werase(m_PaddedWin);
   wbkgd(m_PaddedWin, attributeTextNormal | colorPairTextRecv | ' ');
@@ -119,21 +113,13 @@ void UiHistoryView::Draw()
 
   bool firstMessage = true;
   int y = m_PaddedH - 1;
-  int currentMessageOffset = firstMessageOffset;
-  for (auto it = std::next(messageVec.begin(), firstMessageOffset); it != messageVec.end();
-       ++it, ++currentMessageOffset)
+  for (int index = 0; ; ++index)
   {
-    bool isSelectedMessage = m_Model->GetSelectMessageActiveLocked() &&
-      (currentMessageOffset == messageSelectionOffset);
+    const UiChatHistory::VisibleEntry entry = history.VisibleMessage(index, selectionActive);
+    if (!entry.message) break;
 
-    auto msgIt = messages.find(*it);
-    if (msgIt == messages.end())
-    {
-      LOG_WARNING("message %s missing", it->c_str());
-      continue;
-    }
-
-    ChatMessage& msg = msgIt->second;
+    const bool isSelectedMessage = entry.selected;
+    const ChatMessage& msg = *entry.message;
     const int maxContentWidth = std::max((m_PaddedW * 7) / 10, 1);
 
     int attributeText = isSelectedMessage ? attributeTextSelected : attributeTextNormal;
@@ -175,20 +161,20 @@ void UiHistoryView::Draw()
     if (!msg.quotedId.empty())
     {
       std::string quotedText;
-      auto quotedIt = messages.find(msg.quotedId);
-      if (quotedIt != messages.end())
+      const ChatMessage* quoted = history.FindMessage(msg.quotedId);
+      if (quoted)
       {
-        if (!quotedIt->second.text.empty())
+        if (!quoted->text.empty())
         {
-          quotedText = StrUtil::Split(quotedIt->second.text, '\n').at(0);
+          quotedText = StrUtil::Split(quoted->text, '\n').at(0);
           if (!emojiEnabled)
           {
             quotedText = StrUtil::Textize(quotedText);
           }
         }
-        else if (!quotedIt->second.fileInfo.empty())
+        else if (!quoted->fileInfo.empty())
         {
-          FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(quotedIt->second.fileInfo);
+          FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(quoted->fileInfo);
           quotedText = FileUtil::BaseName(fileInfo.filePath);
         }
       }
@@ -229,7 +215,7 @@ void UiHistoryView::Draw()
       {
         if (!UiModel::IsAttachmentDownloaded(fileInfo) && UiModel::IsAttachmentDownloadable(fileInfo))
         {
-          m_Model->DownloadAttachmentLocked(currentChat.first, currentChat.second, *it,
+          m_Model->DownloadAttachmentLocked(currentChat.first, currentChat.second, msg.id,
                                             fileInfo.fileId, DownloadFileActionNone);
           fileInfo = ProtocolUtil::FileInfoFromHex(msg.fileInfo);
         }
@@ -443,7 +429,7 @@ void UiHistoryView::Draw()
       }
     }
 
-    m_Model->MarkReadLocked(currentChat.first, currentChat.second, *it, (!msg.isOutgoing && !msg.isRead));
+    m_Model->MarkReadLocked(currentChat.first, currentChat.second, msg.id, (!msg.isOutgoing && !msg.isRead));
 
     static const std::string readIndicator = " " + UiConfig::GetStr("read_indicator");
     static const std::string editedIndicator = " " + UiConfig::GetStr("edited_indicator");

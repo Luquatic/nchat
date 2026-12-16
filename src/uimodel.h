@@ -9,7 +9,6 @@
 
 #include <mutex>
 #include <set>
-#include <stack>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,6 +16,7 @@
 #include "apputil.h"
 #include "owned_mutex.h"
 #include "protocol.h"
+#include "uichathistory.h"
 #include "uichatnavigation.h"
 #include "uivimedit.h"
 
@@ -70,6 +70,8 @@ private:
     void VimExpandLinewise(int& p_From, int& p_To);
     void VimHistoryDown();
     void VimHistoryUp();
+    void SelectOlderMessage();
+    void SelectNewerMessage();
     void VimRepeatLast(int p_Count);
     std::vector<UiChatListItem> GetChatListItems();
     void FocusChatNavigation();
@@ -136,7 +138,6 @@ private:
     bool Process();
     void ProcessTimers();
 
-    std::string GetLastMessageId(const std::string& p_ProfileId, const std::string& p_ChatId);
     void UpdateChatInfoLastMessageTime(const std::string& p_ProfileId, const std::string& p_ChatId);
     void UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId);
     std::string GetContactName(const std::string& p_ProfileId, const std::string& p_ChatId);
@@ -162,11 +163,7 @@ private:
     bool IsCurrentChat(const std::string& p_ProfileId, const std::string& p_ChatId);
     int& GetCurrentChatIndex();
 
-    std::unordered_map<std::string, ChatMessage>& GetMessages(const std::string& p_ProfileId,
-                                                              const std::string& p_ChatId);
-    std::vector<std::string>& GetMessageVec(const std::string& p_ProfileId, const std::string& p_ChatId);
-    int& GetMessageOffset(const std::string& p_ProfileId, const std::string& p_ChatId);
-    int& GetMessageSelectionOffset(const std::string& p_ProfileId, const std::string& p_ChatId);
+    UiChatHistory& CurrentHistory();
 
     void SetStatusOnline(const std::string& p_ProfileId, bool p_IsOnline);
     void RequestContacts();
@@ -251,6 +248,8 @@ private:
     void RequestMessagesCurrentChat();
     void RequestMessagesNextChat();
     void RequestMessages(const std::string& p_ProfileId, const std::string& p_ChatId);
+    bool SendHistoryRequest(const std::string& p_ProfileId, const std::string& p_ChatId,
+                             const UiChatHistory::Request& p_Request);
     void RequestUserStatusCurrentChat();
     void RequestUserStatusNextChat();
     void RequestUserStatus(const std::pair<std::string, std::string>& p_Chat);
@@ -261,7 +260,7 @@ private:
     void UpdateHelp();
     void UpdateHistory();
     void UpdateEntry();
-    void ResetMessageOffset();
+    void ReturnToNewestHistory();
     bool IsCurrentChatSet();
     bool SetCurrentChatIndexIfNotSet();
     bool IsDesktopNotifyEnabled();
@@ -312,18 +311,7 @@ private:
     std::string m_EditMessageId;
     std::string m_ProtocolUiControl;
 
-    std::unordered_map<std::string, std::unordered_map<std::string, std::vector<std::string>>> m_MessageVec;
-    std::unordered_map<std::string,
-                       std::unordered_map<std::string, std::unordered_map<std::string, ChatMessage>>> m_Messages;
-    std::unordered_map<std::string, std::unordered_map<std::string, int>> m_MessageOffset;
-    std::unordered_map<std::string, std::unordered_map<std::string, std::stack<int>>> m_MessageOffsetStack;
-    std::unordered_map<std::string, std::unordered_map<std::string, int>> m_MessageSelectionOffset;
-    std::unordered_map<std::string,
-                       std::unordered_map<std::string, std::unordered_set<std::string>>> m_MsgFromIdsRequested;
-    std::unordered_map<std::string, std::unordered_map<std::string, bool>> m_FetchedAllCache;
-
-    std::unordered_map<std::string, std::unordered_map<std::string, std::string>> m_OldestMessageId;
-    std::unordered_map<std::string, std::unordered_map<std::string, int64_t>> m_OldestMessageTime;
+    UiChatHistories m_ChatHistories;
 
     std::unordered_map<std::string, std::unordered_map<std::string, std::wstring>> m_EntryStr;
     std::unordered_map<std::string, std::unordered_map<std::string, int>> m_EntryPos;
@@ -473,11 +461,7 @@ public:
   bool GetListDialogActiveLocked();
   bool GetFileListDialogActiveLocked();
   bool GetMessageDialogActiveLocked();
-  int GetMessageOffsetLocked(const std::string& p_ProfileId, const std::string& p_ChatId);
-  int GetMessageSelectionOffsetLocked(const std::string& p_ProfileId, const std::string& p_ChatId);
-  std::unordered_map<std::string, ChatMessage>& GetMessagesLocked(const std::string& p_ProfileId,
-                                                                  const std::string& p_ChatId);
-  std::vector<std::string>& GetMessageVecLocked(const std::string& p_ProfileId, const std::string& p_ChatId);
+  const UiChatHistory& GetCurrentHistoryLocked();
   std::string GetProfileDisplayNameLocked(const std::string& p_ProfileId);
   std::string GetProfileSuffixLocked(const std::string& p_ProfileId);
   bool GetSelectMessageActiveLocked();

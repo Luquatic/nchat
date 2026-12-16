@@ -626,7 +626,7 @@ void UiModel::Impl::SendMessage()
   entryPos = 0;
 
   UpdateEntry();
-  ResetMessageOffset();
+  ReturnToNewestHistory();
   SetHistoryInteraction(true);
 }
 
@@ -669,29 +669,15 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
   int& entryPos = m_EntryPos[profileId][chatId];
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
 
-  const int messageCount = m_MessageVec[profileId][chatId].size();
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  int& messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-
   if (p_Key == keyUp)
   {
     if (GetSelectMessageActive() && !GetEditMessageActive())
     {
-      messageSelectionOffset = std::min(messageSelectionOffset + 1, messageCount - 1);
-      const int visibleMessageCount = std::max(m_View->GetHistoryShowCount(), 1);
-      if (messageSelectionOffset >= (messageOffset + visibleMessageCount))
-      {
-        ++messageOffset;
-        while (!m_MessageOffsetStack[profileId][chatId].empty())
-        {
-          m_MessageOffsetStack[profileId][chatId].pop();
-        }
-      }
-      RequestMessagesCurrentChat();
+      SelectOlderMessage();
     }
     else
     {
-      if ((entryPos == 0) && (messageCount > 0) && !GetEditMessageActive())
+      if ((entryPos == 0) && !CurrentHistory().Empty() && !GetEditMessageActive())
       {
         SetSelectMessageActive(true);
       }
@@ -732,23 +718,7 @@ void UiModel::Impl::EntryKeyHandler(wint_t p_Key)
   {
     if (GetSelectMessageActive() && !GetEditMessageActive())
     {
-      if (messageSelectionOffset > messageOffset)
-      {
-        --messageSelectionOffset;
-      }
-      else if (messageOffset > 0)
-      {
-        --messageSelectionOffset;
-        --messageOffset;
-        while (!m_MessageOffsetStack[profileId][chatId].empty())
-        {
-          m_MessageOffsetStack[profileId][chatId].pop();
-        }
-      }
-      else
-      {
-        SetSelectMessageActive(false);
-      }
+      SelectNewerMessage();
     }
     else
     {
@@ -1262,27 +1232,11 @@ void UiModel::Impl::VimHistoryUp()
   AnyUserKeyInput();
   if (GetEditMessageActive()) return;
 
-  const std::string& profileId = m_CurrentChat.first;
-  const std::string& chatId = m_CurrentChat.second;
-  const int messageCount = m_MessageVec[profileId][chatId].size();
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  int& messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-
   if (GetSelectMessageActive())
   {
-    messageSelectionOffset = std::min(messageSelectionOffset + 1, messageCount - 1);
-    const int visibleMessageCount = std::max(m_View->GetHistoryShowCount(), 1);
-    if (messageSelectionOffset >= (messageOffset + visibleMessageCount))
-    {
-      ++messageOffset;
-      while (!m_MessageOffsetStack[profileId][chatId].empty())
-      {
-        m_MessageOffsetStack[profileId][chatId].pop();
-      }
-    }
-    RequestMessagesCurrentChat();
+    SelectOlderMessage();
   }
-  else if (messageCount > 0)
+  else if (!CurrentHistory().Empty())
   {
     SetSelectMessageActive(true);
   }
@@ -1295,33 +1249,23 @@ void UiModel::Impl::VimHistoryDown()
   AnyUserKeyInput();
   if (GetEditMessageActive()) return;
 
-  const std::string& profileId = m_CurrentChat.first;
-  const std::string& chatId = m_CurrentChat.second;
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  int& messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-
   if (GetSelectMessageActive())
   {
-    if (messageSelectionOffset > messageOffset)
-    {
-      --messageSelectionOffset;
-    }
-    else if (messageOffset > 0)
-    {
-      --messageSelectionOffset;
-      --messageOffset;
-      while (!m_MessageOffsetStack[profileId][chatId].empty())
-      {
-        m_MessageOffsetStack[profileId][chatId].pop();
-      }
-    }
-    else
-    {
-      SetSelectMessageActive(false);
-    }
+    SelectNewerMessage();
   }
 
   UpdateHistory();
+}
+
+void UiModel::Impl::SelectOlderMessage()
+{
+  CurrentHistory().SelectOlder(m_View->GetHistoryShowCount());
+  RequestMessagesCurrentChat();
+}
+
+void UiModel::Impl::SelectNewerMessage()
+{
+  if (!CurrentHistory().SelectNewer()) SetSelectMessageActive(false);
 }
 
 void UiModel::Impl::VimRepeatLast(int p_Count)
@@ -2274,20 +2218,8 @@ void UiModel::Impl::OnKeyPrevPage()
 
   if (GetEditMessageActive()) return;
 
-  int historyShowCount = m_View->GetHistoryShowCount();
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-
-  const int messageCount = m_Messages[profileId][chatId].size();
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  std::stack<int>& messageOffsetStack = m_MessageOffsetStack[profileId][chatId];
-
-  int addOffset = std::min(historyShowCount, std::max(messageCount - messageOffset - 1, 0));
-  LOG_TRACE("count %d offset %d addoffset %d", messageCount, messageOffset, addOffset);
-  if (addOffset > 0)
+  if (CurrentHistory().PageOlder(m_View->GetHistoryShowCount()))
   {
-    messageOffsetStack.push(addOffset);
-    messageOffset += addOffset;
     RequestMessagesCurrentChat();
     UpdateHistory();
   }
@@ -2301,26 +2233,8 @@ void UiModel::Impl::OnKeyNextPage()
 
   if (GetEditMessageActive()) return;
 
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  std::stack<int>& messageOffsetStack = m_MessageOffsetStack[profileId][chatId];
-
-  int decOffset = 0;
-  if (!messageOffsetStack.empty())
+  if (CurrentHistory().PageNewer())
   {
-    decOffset = messageOffsetStack.top();
-    messageOffsetStack.pop();
-  }
-  else if (messageOffset > 0)
-  {
-    decOffset = messageOffset;
-  }
-
-  if (decOffset > 0)
-  {
-    messageOffset = std::max((messageOffset - decOffset), 0);
     UpdateHistory();
   }
   else
@@ -2344,49 +2258,15 @@ bool UiModel::Impl::OnKeyHomeFetchCache()
     LOG_TRACE("home fetch start");
   }
 
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-
-  bool& fetchedAllCache = m_FetchedAllCache[profileId][chatId];
-  if (!fetchedAllCache)
-  {
-    fetchedAllCache = true;
-    std::string fromId = GetLastMessageId(profileId, chatId);
-    int limit = std::numeric_limits<int>::max();
-    LOG_DEBUG("fetch all");
-    std::shared_ptr<GetMessagesRequest> getMessagesRequest = std::make_shared<GetMessagesRequest>();
-    getMessagesRequest->chatId = chatId;
-    getMessagesRequest->fromMsgId = fromId;
-    getMessagesRequest->limit = limit;
-    LOG_TRACE("request messages from %s limit %d", fromId.c_str(), limit);
-    SendProtocolRequest(m_CurrentChat.first, getMessagesRequest);
-    return true;
-  }
-
-  return false;
+  return SendHistoryRequest(m_CurrentChat.first, m_CurrentChat.second, CurrentHistory().RequestHomeCache());
 }
 
 void UiModel::Impl::OnKeyHomeFetchNext()
 {
   if (GetEditMessageActive()) return;
 
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-
-  const int messageCount = m_Messages[profileId][chatId].size();
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  std::stack<int>& messageOffsetStack = m_MessageOffsetStack[profileId][chatId];
-
-  int addOffset = std::max(messageCount - messageOffset - 1, 0);
-  LOG_TRACE("count %d offset %d addoffset %d", messageCount, messageOffset, addOffset);
-  if (addOffset > 0)
+  if (CurrentHistory().GoToOldest())
   {
-    for (int i = 0; i < addOffset; ++i)
-    {
-      messageOffsetStack.push(1); // @todo: consider building a nicer stack for page down from home
-    }
-
-    messageOffset += addOffset;
     RequestMessagesCurrentChat();
     UpdateHistory();
   }
@@ -2396,43 +2276,17 @@ void UiModel::Impl::OnKeyHomeFetchNext()
 
 void UiModel::Impl::HomeFetchNext(const std::string& p_ProfileId, const std::string& p_ChatId, int p_MsgCount)
 {
-  if (m_HomeFetchAll)
+  if (!m_HomeFetchAll || !IsCurrentChat(p_ProfileId, p_ChatId)) return;
+
+  if (p_MsgCount == 0)
   {
-    if ((p_ProfileId == m_CurrentChat.first) && (p_ChatId == m_CurrentChat.second))
-    {
-      if (p_MsgCount > 0)
-      {
-        const int messageCount = m_Messages[p_ProfileId][p_ChatId].size();
-        int& messageOffset = m_MessageOffset[p_ProfileId][p_ChatId];
-        std::stack<int>& messageOffsetStack = m_MessageOffsetStack[p_ProfileId][p_ChatId];
-
-        if ((p_MsgCount == 1) && ((messageCount % 8) != 0))
-        {
-          LOG_TRACE("home fetch skip");
-          return;
-        }
-
-        int addOffset = std::max(messageCount - messageOffset - 1, 0);
-        if (addOffset > 0)
-        {
-          for (int i = 0; i < addOffset; ++i)
-          {
-            messageOffsetStack.push(1);
-          }
-
-          messageOffset += addOffset;
-        }
-
-        LOG_TRACE("home fetch offset + %d = %d", addOffset, messageOffset);
-        RequestMessagesCurrentChat();
-        UpdateHistory();
-      }
-      else
-      {
-        LOG_TRACE("home fetch complete");
-        m_HomeFetchAll = false;
-      }
-    }
+    LOG_TRACE("home fetch complete");
+    m_HomeFetchAll = false;
+  }
+  else if (CurrentHistory().AdvanceHomeFetch(p_MsgCount))
+  {
+    RequestMessagesCurrentChat();
+    UpdateHistory();
   }
 }
 
@@ -2442,26 +2296,15 @@ void UiModel::Impl::OnKeyEnd()
 
   if (GetEditMessageActive()) return;
 
-  ResetMessageOffset();
+  ReturnToNewestHistory();
 
   SetHistoryInteraction(true);
   SetSelectMessageActive(false);
 }
 
-void UiModel::Impl::ResetMessageOffset()
+void UiModel::Impl::ReturnToNewestHistory()
 {
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-
-  int& messageOffset = m_MessageOffset[profileId][chatId];
-  std::stack<int>& messageOffsetStack = m_MessageOffsetStack[profileId][chatId];
-
-  messageOffset = 0;
-  while (!messageOffsetStack.empty())
-  {
-    messageOffsetStack.pop();
-  }
-
+  CurrentHistory().GoToNewest();
   UpdateHistory();
 }
 
@@ -2485,15 +2328,11 @@ void UiModel::Impl::MarkRead(const std::string& p_ProfileId, const std::string& 
   if ((m_CurrentChatIndex < 0) || markReadAnyChat) return;
 
   std::string senderId;
-  std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  auto mit = messages.find(p_MsgId);
-  if (mit != messages.end())
+  UiChatHistory& history = m_ChatHistories.Get(p_ProfileId, p_ChatId);
+  if (const ChatMessage* message = history.FindMessage(p_MsgId))
   {
-    if (p_WasUnread)
-    {
-      mit->second.isRead = true;
-    }
-    senderId = mit->second.senderId;
+    if (p_WasUnread) history.SetRead(p_MsgId, true);
+    senderId = message->senderId;
   }
 
   std::shared_ptr<MarkMessageReadRequest> markMessageReadRequest = std::make_shared<MarkMessageReadRequest>();
@@ -2555,19 +2394,19 @@ void UiModel::Impl::DownloadAttachment(const std::string& p_ProfileId, const std
 
   SendProtocolRequest(p_ProfileId, downloadFileRequest);
 
-  std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  auto mit = messages.find(p_MsgId);
-  if (mit == messages.end()) return;
+  UiChatHistory& history = m_ChatHistories.Get(p_ProfileId, p_ChatId);
+  const ChatMessage* message = history.FindMessage(p_MsgId);
+  if (!message) return;
 
-  if (mit->second.fileInfo.empty())
+  if (message->fileInfo.empty())
   {
     LOG_WARNING("message has no attachment");
     return;
   }
 
-  FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(mit->second.fileInfo);
+  FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(message->fileInfo);
   fileInfo.fileStatus = FileStatusDownloading;
-  mit->second.fileInfo = ProtocolUtil::FileInfoToHex(fileInfo);
+  history.SetFileInfo(p_MsgId, ProtocolUtil::FileInfoToHex(fileInfo));
 }
 
 void UiModel::Impl::OnKeyDeleteMsg()
@@ -2576,33 +2415,11 @@ void UiModel::Impl::OnKeyDeleteMsg()
 
   const std::string& profileId = m_CurrentChat.first;
   const std::string& chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return;
 
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id to delete");
-    return;
-  }
-
-  std::string senderId;
-  bool alreadyDeleted = false;
-  const std::string msgId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  auto mit = messages.find(msgId);
-  if (mit != messages.end())
-  {
-    senderId = mit->second.senderId;
-    alreadyDeleted = mit->second.isDeleted;
-  }
-  else
-  {
-    LOG_WARNING("error finding message");
-  }
-
-  if (alreadyDeleted)
+  const std::string msgId = message->id;
+  if (message->isDeleted)
   {
     // Message already marked deleted (by other user). Skip protocol-level delete and remove locally only.
     MessageCache::DeleteOneMessage(profileId, chatId, msgId);
@@ -2618,7 +2435,7 @@ void UiModel::Impl::OnKeyDeleteMsg()
 
   std::shared_ptr<DeleteMessageRequest> deleteMessageRequest = std::make_shared<DeleteMessageRequest>();
   deleteMessageRequest->chatId = chatId;
-  deleteMessageRequest->senderId = senderId;
+  deleteMessageRequest->senderId = message->senderId;
   deleteMessageRequest->msgId = msgId;
   SendProtocolRequest(profileId, deleteMessageRequest);
 }
@@ -2669,31 +2486,14 @@ void UiModel::Impl::OnKeyPinMsg()
 
   const std::string& profileId = m_CurrentChat.first;
   const std::string& chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id to pin");
-    return;
-  }
-
-  const std::string msgId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  auto mit = messages.find(msgId);
-  if (mit == messages.end())
-  {
-    LOG_WARNING("error finding message");
-    return;
-  }
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return;
 
   std::shared_ptr<PinMessageRequest> pinMessageRequest = std::make_shared<PinMessageRequest>();
   pinMessageRequest->chatId = chatId;
-  pinMessageRequest->senderId = mit->second.senderId;
-  pinMessageRequest->msgId = msgId;
-  pinMessageRequest->isPinned = !mit->second.isPinned;
+  pinMessageRequest->senderId = message->senderId;
+  pinMessageRequest->msgId = message->id;
+  pinMessageRequest->isPinned = !message->isPinned;
   SendProtocolRequest(profileId, pinMessageRequest);
 }
 
@@ -2714,21 +2514,12 @@ void UiModel::Impl::OnKeyOpenMsg()
     return messageOpenCommand;
   }();
 
-  const std::string profileId = m_CurrentChat.first;
-  const std::string chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end()) return;
-
-  const std::string messageId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  const ChatMessage& chatMessage = messages.at(messageId);
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return;
 
   TerminalControlPause();
   std::string tempPath = FileUtil::GetTempDir() + "/view.txt";
-  FileUtil::WriteFile(tempPath, chatMessage.text);
+  FileUtil::WriteFile(tempPath, message->text);
 
   const std::string cmd = openCmd + " " + tempPath;
   LOG_DEBUG("launching external pager: %s", cmd.c_str());
@@ -2753,33 +2544,16 @@ bool UiModel::Impl::GetMessageAttachmentPath(std::string& p_FilePath, DownloadFi
 
   std::string profileId = m_CurrentChat.first;
   std::string chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return false;
 
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return false;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id");
-    return false;
-  }
-
-  std::string msgId = *it;
-  auto mit = messages.find(msgId);
-  if (mit == messages.end())
-  {
-    LOG_WARNING("error finding message");
-    return false;
-  }
-
-  if (mit->second.fileInfo.empty())
+  if (message->fileInfo.empty())
   {
     LOG_WARNING("message has no attachment");
     return false;
   }
 
-  FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(mit->second.fileInfo);
+  FileInfo fileInfo = ProtocolUtil::FileInfoFromHex(message->fileInfo);
   if (UiModel::Impl::IsAttachmentDownloaded(fileInfo))
   {
     p_FilePath = fileInfo.filePath;
@@ -2787,7 +2561,7 @@ bool UiModel::Impl::GetMessageAttachmentPath(std::string& p_FilePath, DownloadFi
   }
   else if (UiModel::Impl::IsAttachmentDownloadable(fileInfo, true /*p_AllowRetryFailed*/))
   {
-    DownloadAttachment(profileId, chatId, msgId, fileInfo.fileId, p_DownloadFileAction);
+    DownloadAttachment(profileId, chatId, message->id, fileInfo.fileId, p_DownloadFileAction);
     UpdateHistory();
     LOG_DEBUG("message attachment %s download started", fileInfo.fileId.c_str());
   }
@@ -2894,29 +2668,10 @@ void UiModel::Impl::OnKeyOpenLink()
 
   if (!GetSelectMessageActive()) return;
 
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return;
 
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id");
-    return;
-  }
-
-  std::string msgId = *it;
-  auto mit = messages.find(msgId);
-  if (mit == messages.end())
-  {
-    LOG_WARNING("error finding message");
-    return;
-  }
-
-  std::vector<std::string> msgUrls = StrUtil::ExtractUrlsFromStr(mit->second.text);
+  std::vector<std::string> msgUrls = StrUtil::ExtractUrlsFromStr(message->text);
   if (!msgUrls.empty())
   {
     for (const auto& msgUrl : msgUrls)
@@ -3016,7 +2771,7 @@ void UiModel::Impl::TransferFile(const std::vector<std::string>& p_FilePaths)
   }
 
   ReinitView();
-  ResetMessageOffset();
+  ReturnToNewestHistory();
   SetHistoryInteraction(true);
 }
 
@@ -3373,14 +3128,10 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           p_ServiceMessage);
         if (newMessagesNotify->success)
         {
-          bool hasMessage = false;
-          std::vector<const ChatMessage*> inserted;
           const std::string& chatId = newMessagesNotify->chatId;
           if (IsChatForceHidden(chatId)) return;
           if (m_ChatInfos[profileId].count(chatId) && m_ChatInfos[profileId][chatId].isArchived) return;
 
-          std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-          std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
           const std::vector<ChatMessage>& chatMessages = newMessagesNotify->chatMessages;
           const std::string& fromMsgId = newMessagesNotify->fromMsgId;
 
@@ -3394,80 +3145,12 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
                       fromMsgId.c_str());
           }
 
-          std::string& oldestMessageId = m_OldestMessageId[profileId][chatId];
-          int64_t& oldestMessageTime = m_OldestMessageTime[profileId][chatId];
-
-          for (auto& chatMessage : chatMessages)
+          UiChatHistory& history = m_ChatHistories.Get(profileId, chatId);
+          const std::vector<const ChatMessage*> inserted = history.Update(chatMessages, newMessagesNotify->sequence);
+          if (!chatMessages.empty())
           {
-            hasMessage = true;
-            if (messages.insert({ chatMessage.id, chatMessage }).second)
+            if (IsCurrentChat(profileId, chatId))
             {
-              inserted.push_back(&chatMessage);
-              messageVec.push_back(chatMessage.id);
-            }
-            else
-            {
-              messages[chatMessage.id] = chatMessage;
-            }
-
-            if (newMessagesNotify->sequence)
-            {
-              int64_t messageTime = chatMessage.timeSent;
-              if ((messageTime < oldestMessageTime) || (oldestMessageTime == 0))
-              {
-                oldestMessageTime = messageTime;
-                oldestMessageId = chatMessage.id;
-                LOG_TRACE("oldest %s at %lld", oldestMessageId.c_str(), oldestMessageTime);
-              }
-            }
-          }
-
-          if (hasMessage)
-          {
-            std::string viewportMessageId;
-            std::string selectedMessageId;
-            int& messageOffset = m_MessageOffset[profileId][chatId];
-            if ((profileId == m_CurrentChat.first) && (chatId == m_CurrentChat.second))
-            {
-              if ((messageOffset > 0) && (messageOffset < (int)messageVec.size()))
-              {
-                viewportMessageId = messageVec[messageOffset];
-              }
-              const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-              if (GetSelectMessageActive() && (messageSelectionOffset >= 0) &&
-                  (messageSelectionOffset < (int)messageVec.size()))
-              {
-                selectedMessageId = messageVec[messageSelectionOffset];
-              }
-            }
-
-            // *INDENT-OFF*
-            std::sort(messageVec.begin(), messageVec.end(),
-                      [&](const std::string& lhs, const std::string& rhs) -> bool
-            {
-              return messages.at(lhs).timeSent > messages.at(rhs).timeSent;
-            });
-            // *INDENT-ON*
-
-            if ((profileId == m_CurrentChat.first) && (chatId == m_CurrentChat.second))
-            {
-              if (!viewportMessageId.empty())
-              {
-                auto it = std::find(messageVec.begin(), messageVec.end(), viewportMessageId);
-                if (it != messageVec.end())
-                {
-                  messageOffset = it - messageVec.begin();
-                }
-              }
-              if (!selectedMessageId.empty())
-              {
-                auto it = std::find(messageVec.begin(), messageVec.end(), selectedMessageId);
-                if (it != messageVec.end())
-                {
-                  m_MessageSelectionOffset[profileId][chatId] = it - messageVec.begin();
-                }
-              }
-
               if (!newMessagesNotify->cached)
               {
                 RequestMessagesCurrentChat();
@@ -3499,7 +3182,8 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
           // Evaluate before replacing the prior unread state with the state of the latest stored message.
-          if (!inserted.empty() && !GetLastMessageId(profileId, chatId).empty())
+          const ChatMessage* newest = history.NewestMessage();
+          if (!inserted.empty() && newest && !newest->id.empty())
           {
             ApplyNotification(UiNotificationPolicy::Evaluate(GetNotificationContext(profileId, chatId),
                                                              *newMessagesNotify, inserted));
@@ -3539,37 +3223,11 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           std::string chatId = deleteMessageNotify->chatId;
           std::string msgId = deleteMessageNotify->msgId;
 
-          std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-          auto deletedIt = std::find(messageVec.begin(), messageVec.end(), msgId);
-          const int deletedOffset = (deletedIt == messageVec.end()) ? -1 :
-            std::distance(messageVec.begin(), deletedIt);
-          messageVec.erase(std::remove(messageVec.begin(), messageVec.end(), msgId), messageVec.end());
-
-          std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-          messages.erase(msgId);
-
-          int& messageOffset = m_MessageOffset[profileId][chatId];
-          int& messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-          if ((deletedOffset >= 0) && (deletedOffset < messageOffset)) --messageOffset;
-          if ((deletedOffset >= 0) && (deletedOffset < messageSelectionOffset)) --messageSelectionOffset;
-
-          if (messageVec.empty())
+          UiChatHistory& history = m_ChatHistories.Get(profileId, chatId);
+          history.Delete(msgId);
+          if (history.Empty() && IsCurrentChat(profileId, chatId))
           {
-            messageOffset = 0;
-            messageSelectionOffset = 0;
-            if ((profileId == m_CurrentChat.first) && (chatId == m_CurrentChat.second))
-            {
-              SetSelectMessageActive(false);
-            }
-          }
-          else
-          {
-            messageOffset = std::min(messageOffset, (int)messageVec.size() - 1);
-            messageSelectionOffset = std::min(messageSelectionOffset, (int)messageVec.size() - 1);
-          }
-          while (!m_MessageOffsetStack[profileId][chatId].empty())
-          {
-            m_MessageOffsetStack[profileId][chatId].pop();
+            SetSelectMessageActive(false);
           }
 
           UpdateChatInfoLastMessageTime(profileId, chatId);
@@ -3604,12 +3262,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         std::string msgId = newMessageStatusNotify->msgId;
         bool isRead = newMessageStatusNotify->isRead;
         LOG_TRACE("new read status %s is %s", msgId.c_str(), (isRead ? "read" : "unread"));
-        std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-        auto mit = messages.find(msgId);
-        if (mit != messages.end())
-        {
-          mit->second.isRead = isRead;
-        }
+        m_ChatHistories.Get(profileId, chatId).SetRead(msgId, isRead);
 
         UpdateChatInfoIsUnread(profileId, chatId);
         UpdateHistory();
@@ -3625,12 +3278,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         std::string msgId = newMessageIsPinnedNotify->msgId;
         bool isPinned = newMessageIsPinnedNotify->isPinned;
         LOG_TRACE("new pin status %s is %s", msgId.c_str(), (isPinned ? "pinned" : "unpinned"));
-        std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-        auto mit = messages.find(msgId);
-        if (mit != messages.end())
-        {
-          mit->second.isPinned = isPinned;
-        }
+        m_ChatHistories.Get(profileId, chatId).SetPinned(msgId, isPinned);
 
         UpdateHistory();
       }
@@ -3645,12 +3293,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         std::string fileInfoStr = newMessageFileNotify->fileInfo;
         DownloadFileAction downloadFileAction = newMessageFileNotify->downloadFileAction;
         LOG_TRACE("new file info for %s is %s", msgId.c_str(), fileInfoStr.c_str());
-        std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-        auto mit = messages.find(msgId);
-        if (mit != messages.end())
-        {
-          mit->second.fileInfo = fileInfoStr;
-        }
+        m_ChatHistories.Get(profileId, chatId).SetFileInfo(msgId, fileInfoStr);
 
         if (downloadFileAction == DownloadFileActionOpen)
         {
@@ -3679,26 +3322,17 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           std::static_pointer_cast<NewMessageReactionsNotify>(p_ServiceMessage);
         const auto& chatId = newMessageReactionsNotify->chatId;
         const auto& msgId = newMessageReactionsNotify->msgId;
-        const auto profile = m_Messages.find(profileId);
-        ChatMessage* target = nullptr;
-        if (profile != m_Messages.end())
-        {
-          const auto chat = profile->second.find(chatId);
-          if (chat != profile->second.end())
-          {
-            const auto message = chat->second.find(msgId);
-            if (message != chat->second.end()) target = &message->second;
-          }
-        }
+        UiChatHistory* history = m_ChatHistories.Find(profileId, chatId);
+        const ChatMessage* target = history ? history->FindMessage(msgId) : nullptr;
         ApplyNotification(UiNotificationPolicy::Evaluate(GetNotificationContext(profileId, chatId),
                                                          *newMessageReactionsNotify, target));
         if (!newMessageReactionsNotify->reactions.needConsolidationWithCache)
         {
           LOG_TRACE("new reactions for %s in %s count %d", msgId.c_str(), chatId.c_str(),
                     newMessageReactionsNotify->reactions.emojiCounts.size());
-          if (target)
+          if (history)
           {
-            target->reactions = newMessageReactionsNotify->reactions;
+            history->SetReactions(msgId, newMessageReactionsNotify->reactions);
           }
 
           UpdateHistory();
@@ -3879,22 +3513,13 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         }
 
         // reset message state, to fetch merged messages from cache
-        for (const std::string& id : { chatId, newChatId })
-        {
-          m_MessageVec[profileId].erase(id);
-          m_Messages[profileId].erase(id);
-          m_MessageOffset[profileId].erase(id);
-          m_MessageOffsetStack[profileId].erase(id);
-          m_MessageSelectionOffset[profileId].erase(id);
-          m_MsgFromIdsRequested[profileId].erase(id);
-          m_FetchedAllCache[profileId].erase(id);
-          m_OldestMessageId[profileId].erase(id);
-          m_OldestMessageTime[profileId].erase(id);
-        }
+        m_ChatHistories.Reset(profileId, chatId);
+        m_ChatHistories.Reset(profileId, newChatId);
 
         if ((m_CurrentChat.first == profileId) &&
             ((m_CurrentChat.second == chatId) || (m_CurrentChat.second == newChatId)))
         {
+          m_HomeFetchAll = false;
           m_CurrentChat.second = newChatId;
           SetSelectMessageActive(false);
         }
@@ -3909,24 +3534,13 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         std::shared_ptr<ResetChatHistoryNotify> resetChatHistoryNotify =
           std::static_pointer_cast<ResetChatHistoryNotify>(p_ServiceMessage);
         const std::string& chatId = resetChatHistoryNotify->chatId;
-        if (!m_MessageVec[profileId].count(chatId) || m_MessageVec[profileId][chatId].empty()) break;
+        if (!m_ChatHistories.Reset(profileId, chatId)) break;
 
         LOG_TRACE("chat history reset %s", chatId.c_str());
 
-        // reset message state, to fetch messages anew as held ones may not be contiguous with
-        // following new messages
-        m_MessageVec[profileId].erase(chatId);
-        m_Messages[profileId].erase(chatId);
-        m_MessageOffset[profileId].erase(chatId);
-        m_MessageOffsetStack[profileId].erase(chatId);
-        m_MessageSelectionOffset[profileId].erase(chatId);
-        m_MsgFromIdsRequested[profileId].erase(chatId);
-        m_FetchedAllCache[profileId].erase(chatId);
-        m_OldestMessageId[profileId].erase(chatId);
-        m_OldestMessageTime[profileId].erase(chatId);
-
         if ((m_CurrentChat.first == profileId) && (m_CurrentChat.second == chatId))
         {
+          m_HomeFetchAll = false;
           SetSelectMessageActive(false);
           UpdateHistory();
           RequestMessagesCurrentChat();
@@ -4100,25 +3714,14 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         LOG_TRACE("find message notify %s %s", (success ? "found" : "not found"), msgId.c_str());
         if (!msgId.empty())
         {
-          const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-          int& messageOffset = m_MessageOffset[profileId][chatId];
-          std::stack<int>& messageOffsetStack = m_MessageOffsetStack[profileId][chatId];
-
-          auto it = std::find(messageVec.begin(), messageVec.end(), msgId);
-          if (it != messageVec.end())
+          if (m_ChatHistories.Get(profileId, chatId).PositionOn(msgId))
           {
-            int newMessageOffset = std::distance(messageVec.begin(), it);
-            int addOffset = newMessageOffset - messageOffset;
-            if (addOffset > 0)
+            if (IsCurrentChat(profileId, chatId))
             {
-              messageOffsetStack.push(addOffset);
+              SetSelectMessageActive(true);
+              RequestMessagesCurrentChat();
+              UpdateHistory();
             }
-
-            SetSelectMessageActive(true);
-            messageOffset = newMessageOffset;
-            m_MessageSelectionOffset[profileId][chatId] = newMessageOffset;
-            RequestMessagesCurrentChat();
-            UpdateHistory();
           }
           else
           {
@@ -4240,32 +3843,12 @@ void UiModel::Impl::SortChats()
   }
 }
 
-std::string UiModel::Impl::GetLastMessageId(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  const std::vector<std::string>& messageVec = m_MessageVec[p_ProfileId][p_ChatId];
-  if (messageVec.empty()) return std::string();
-
-  std::string lastMessageId;
-  for (const auto& messageId : messageVec)
-  {
-    auto messageIt = messages.find(messageId);
-    if (messageIt == messages.end()) continue;
-
-    lastMessageId = messageId;
-    break;
-  }
-
-  return lastMessageId;
-}
-
 void UiModel::Impl::UpdateChatInfoLastMessageTime(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  const std::string lastMessageId = GetLastMessageId(p_ProfileId, p_ChatId);
-  if (lastMessageId.empty()) return;
+  const ChatMessage* lastMessage = m_ChatHistories.Get(p_ProfileId, p_ChatId).NewestMessage();
+  if (!lastMessage || lastMessage->id.empty()) return;
 
-  const int64_t lastMessageTimeSent = messages.at(lastMessageId).timeSent;
+  const int64_t lastMessageTimeSent = lastMessage->timeSent;
   std::unordered_map<std::string, ChatInfo>& profileChatInfos = m_ChatInfos[p_ProfileId];
   if (profileChatInfos.count(p_ChatId))
   {
@@ -4332,16 +3915,14 @@ void UiModel::Impl::ApplyNotification(const UiNotificationPolicy::Effects& p_Eff
 
 void UiModel::Impl::UpdateChatInfoIsUnread(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  const std::string lastMessageId = GetLastMessageId(p_ProfileId, p_ChatId);
-  if (lastMessageId.empty()) return;
+  const ChatMessage* lastMessage = m_ChatHistories.Get(p_ProfileId, p_ChatId).NewestMessage();
+  if (!lastMessage || lastMessage->id.empty()) return;
 
   auto& chats = m_ChatInfos[p_ProfileId];
   const auto chat = chats.find(p_ChatId);
   if (chat != chats.end())
   {
-    const ChatMessage& lastMessage = messages.at(lastMessageId);
-    chat->second.isUnread = !lastMessage.isOutgoing && !lastMessage.isRead;
+    chat->second.isUnread = !lastMessage->isOutgoing && !lastMessage->isRead;
   }
 }
 
@@ -4573,57 +4154,23 @@ void UiModel::Impl::RequestMessagesNextChat()
 
 void UiModel::Impl::RequestMessages(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
-  std::unordered_set<std::string>& msgFromIdsRequested = m_MsgFromIdsRequested[p_ProfileId][p_ChatId];
-  const std::string& oldestMessageId = m_OldestMessageId[p_ProfileId][p_ChatId];
-  std::string fromId = (msgFromIdsRequested.empty() || oldestMessageId.empty()) ? "" : oldestMessageId;
+  const bool selected = GetSelectMessageActive() && IsCurrentChat(p_ProfileId, p_ChatId);
+  const UiChatHistory::Request request = m_ChatHistories.Get(p_ProfileId, p_ChatId)
+    .RequestOlder(GetHistoryLines(), selected, m_HomeFetchAll);
+  SendHistoryRequest(p_ProfileId, p_ChatId, request);
+}
 
-  int historySize = 0;
-  if (!oldestMessageId.empty())
-  {
-    const std::vector<std::string>& messageVec = m_MessageVec[p_ProfileId][p_ChatId];
-    historySize = messageVec.size();
-    for (auto msgIt = messageVec.rbegin(); msgIt != messageVec.rend(); ++msgIt)
-    {
-      if (*msgIt == oldestMessageId)
-      {
-        break;
-      }
-
-      --historySize;
-    }
-  }
-
-  int messageOffset = m_MessageOffset[p_ProfileId][p_ChatId];
-  if (GetSelectMessageActive() && (p_ProfileId == m_CurrentChat.first) &&
-      (p_ChatId == m_CurrentChat.second))
-  {
-    messageOffset = std::max(messageOffset, m_MessageSelectionOffset[p_ProfileId][p_ChatId]);
-  }
-  const int maxHistory = m_HomeFetchAll ? 8 : (((GetHistoryLines() * 2) / 3) + 1);
-  const int limit = std::max(0, (messageOffset + 1 + maxHistory - historySize));
-  if (limit == 0)
-  {
-    LOG_TRACE("no message to request %d + %d - %d >= %d",
-              messageOffset, maxHistory, historySize, limit);
-    return;
-  }
-
-  if (msgFromIdsRequested.find(fromId) != msgFromIdsRequested.end())
-  {
-    LOG_TRACE("get messages from %s already requested", fromId.c_str());
-    return;
-  }
-  else
-  {
-    msgFromIdsRequested.insert(fromId);
-  }
-
+bool UiModel::Impl::SendHistoryRequest(const std::string& p_ProfileId, const std::string& p_ChatId,
+                                       const UiChatHistory::Request& p_Request)
+{
+  if (p_Request.limit <= 0) return false;
   std::shared_ptr<GetMessagesRequest> getMessagesRequest = std::make_shared<GetMessagesRequest>();
   getMessagesRequest->chatId = p_ChatId;
-  getMessagesRequest->fromMsgId = fromId;
-  getMessagesRequest->limit = limit;
-  LOG_TRACE("request messages in %s from %s limit %d", p_ChatId.c_str(), fromId.c_str(), getMessagesRequest->limit);
+  getMessagesRequest->fromMsgId = p_Request.fromId;
+  getMessagesRequest->limit = p_Request.limit;
+  LOG_TRACE("request messages in %s from %s limit %d", p_ChatId.c_str(), p_Request.fromId.c_str(), p_Request.limit);
   SendProtocolRequest(p_ProfileId, getMessagesRequest);
+  return true;
 }
 
 void UiModel::Impl::RequestUserStatusCurrentChat()
@@ -4849,25 +4396,9 @@ int& UiModel::Impl::GetCurrentChatIndex()
   return m_CurrentChatIndex;
 }
 
-std::unordered_map<std::string, ChatMessage>& UiModel::Impl::GetMessages(const std::string& p_ProfileId,
-                                                                         const std::string& p_ChatId)
+UiChatHistory& UiModel::Impl::CurrentHistory()
 {
-  return m_Messages[p_ProfileId][p_ChatId];
-}
-
-std::vector<std::string>& UiModel::Impl::GetMessageVec(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  return m_MessageVec[p_ProfileId][p_ChatId];
-}
-
-int& UiModel::Impl::GetMessageOffset(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  return m_MessageOffset[p_ProfileId][p_ChatId];
-}
-
-int& UiModel::Impl::GetMessageSelectionOffset(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  return m_MessageSelectionOffset[p_ProfileId][p_ChatId];
+  return m_ChatHistories.Get(m_CurrentChat.first, m_CurrentChat.second);
 }
 
 bool UiModel::Impl::GetSelectMessageActive()
@@ -4879,8 +4410,7 @@ void UiModel::Impl::SetSelectMessageActive(bool p_SelectMessageActive)
 {
   if (p_SelectMessageActive && !m_SelectMessageActive)
   {
-    m_MessageSelectionOffset[m_CurrentChat.first][m_CurrentChat.second] =
-      m_MessageOffset[m_CurrentChat.first][m_CurrentChat.second];
+    CurrentHistory().SelectViewport();
   }
   m_SelectMessageActive = p_SelectMessageActive;
   SetHelpOffset(0);
@@ -5180,29 +4710,8 @@ void UiModel::Impl::SanitizeEntryStr(std::string& p_Str)
 
 std::string UiModel::Impl::GetSelectedMessageText()
 {
-  std::string profileId = m_CurrentChat.first;
-  std::string chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return "";
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id");
-    return "";
-  }
-
-  std::string msgId = *it;
-  auto mit = messages.find(msgId);
-  if (mit == messages.end())
-  {
-    LOG_WARNING("error finding message");
-    return "";
-  }
-
-  return mit->second.text;
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  return message ? message->text : "";
 }
 
 void UiModel::Impl::Cut()
@@ -5330,27 +4839,18 @@ bool UiModel::Impl::PreEditMsg(std::string& p_ProfileId, std::string& p_ChatId, 
   }
 
   p_ChatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[p_ProfileId][p_ChatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[p_ProfileId][p_ChatId];
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return false;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end())
-  {
-    LOG_WARNING("error finding message id");
-    return false;
-  }
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return false;
 
-  p_MsgId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  const ChatMessage& chatMessage = messages.at(p_MsgId);
-  if (!chatMessage.isOutgoing)
+  p_MsgId = message->id;
+  if (!message->isOutgoing)
   {
     p_MsgDialogText = "Received messages cannot be edited.";
     return false;
   }
 
   const time_t timeNow = time(NULL);
-  const time_t timeSent = (time_t)(chatMessage.timeSent / 1000);
+  const time_t timeSent = (time_t)(message->timeSent / 1000);
   const time_t messageAgeSec = timeNow - timeSent;
   static const time_t twoDaysSec = 48 * 3600;
   static const time_t fifteenMinsSec = 15 * 60;
@@ -5404,10 +4904,10 @@ void UiModel::Impl::SaveEditMessage()
   std::string profileId = m_CurrentChat.first;
   std::string chatId = m_CurrentChat.second;
   std::wstring& entryStr = m_EntryStr[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  const auto original = messages.find(m_EditMessageId);
-  if (original == messages.end()) return; // history may be reloading
-  const ChatMessage& chatMessage = original->second;
+  const UiChatHistory& history = CurrentHistory();
+  const ChatMessage* original = history.FindMessage(m_EditMessageId);
+  if (!original) return; // history may be reloading
+  const ChatMessage& chatMessage = *original;
 
   if (entryStr.empty()) return;
 
@@ -5422,11 +4922,10 @@ void UiModel::Impl::SaveEditMessage()
   // quote text and sender are not cached for all protocols, fill them from the quoted message if loaded
   if (!chatMessage.quotedId.empty() && chatMessage.quotedSender.empty())
   {
-    auto quotedMessage = messages.find(chatMessage.quotedId);
-    if (quotedMessage != messages.end())
+    if (const ChatMessage* quotedMessage = history.FindMessage(chatMessage.quotedId))
     {
-      editMessageRequest->chatMessage.quotedText = quotedMessage->second.text;
-      editMessageRequest->chatMessage.quotedSender = quotedMessage->second.senderId;
+      editMessageRequest->chatMessage.quotedText = quotedMessage->text;
+      editMessageRequest->chatMessage.quotedSender = quotedMessage->senderId;
     }
   }
 
@@ -5460,7 +4959,7 @@ std::string UiModel::Impl::GetSendBlockedReason()
   const std::string& chatId = m_CurrentChat.second;
   if (m_EntryStr[profileId][chatId].empty()) return "";
 
-  if (GetEditMessageActive() && !m_Messages[profileId][chatId].count(m_EditMessageId))
+  if (GetEditMessageActive() && !CurrentHistory().FindMessage(m_EditMessageId))
   {
     return "Cannot save edit while the original message is unavailable.";
   }
@@ -5911,28 +5410,15 @@ bool UiModel::Impl::PreReact(std::string& p_ProfileId, std::string& p_ChatId, st
 {
   p_ProfileId = m_CurrentChat.first;
   p_ChatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[p_ProfileId][p_ChatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[p_ProfileId][p_ChatId];
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return false;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end()) return false;
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return false;
 
-  p_MsgId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[p_ProfileId][p_ChatId];
-  auto mit = messages.find(p_MsgId);
-  if (mit == messages.end())
+  p_MsgId = message->id;
+  p_SenderId = message->senderId;
+  auto sit = message->reactions.senderEmojis.find(s_ReactionsSelfId);
+  if (sit != message->reactions.senderEmojis.end())
   {
-    LOG_WARNING("message %s missing", p_MsgId.c_str());
-    return false;
-  }
-  else
-  {
-    p_SenderId = mit->second.senderId;
-    auto sit = mit->second.reactions.senderEmojis.find(s_ReactionsSelfId);
-    if (sit != mit->second.reactions.senderEmojis.end())
-    {
-      p_SelfEmoji = sit->second;
-    }
+    p_SelfEmoji = sit->second;
   }
 
   p_HasLimitedReactions = HasProtocolFeature(p_ProfileId, FeatureLimitedReactions);
@@ -5966,7 +5452,7 @@ void UiModel::Impl::SetReact(const std::string& p_ProfileId, const std::string& 
     UpdateHistory();
   }
 
-  ResetMessageOffset();
+  ReturnToNewestHistory();
   SetHistoryInteraction(true);
   SetSelectMessageActive(false);
   ReinitView();
@@ -5995,40 +5481,22 @@ void UiModel::Impl::OnKeyJumpQuoted()
 
   if (!GetSelectMessageActive() || GetEditMessageActive()) return;
 
-  std::string quotedId;
   const std::string profileId = m_CurrentChat.first;
   const std::string chatId = m_CurrentChat.second;
-  std::string& oldestMessageId = m_OldestMessageId[profileId][chatId];
+  const UiChatHistory& history = CurrentHistory();
+  const ChatMessage* message = history.SelectedMessage();
+  if (!message) return;
 
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return;
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-  if (it == messageVec.end()) return;
-
-  std::string msgId = *it;
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-  auto mit = messages.find(msgId);
-  if (mit == messages.end())
+  if (message->quotedId.empty())
   {
-    LOG_WARNING("message %s not fetched by ui", msgId.c_str());
-    return;
-  }
-  else
-  {
-    quotedId = mit->second.quotedId;
-  }
-
-  if (quotedId.empty())
-  {
-    LOG_WARNING("message %s has no quoted message", msgId.c_str());
+    LOG_WARNING("message %s has no quoted message", message->id.c_str());
     return;
   }
 
   std::shared_ptr<FindMessageRequest> findMessageRequest = std::make_shared<FindMessageRequest>();
   findMessageRequest->chatId = chatId;
-  findMessageRequest->lastMsgId = oldestMessageId;
-  findMessageRequest->findMsgId = quotedId;
+  findMessageRequest->lastMsgId = history.OldestSequenceId();
+  findMessageRequest->findMsgId = message->quotedId;
   SendProtocolRequest(profileId, findMessageRequest);
 }
 
@@ -6038,24 +5506,13 @@ void UiModel::Impl::OnKeyJumpPinned()
 
   const std::string profileId = m_CurrentChat.first;
   const std::string chatId = m_CurrentChat.second;
-  std::string& oldestMessageId = m_OldestMessageId[profileId][chatId];
-
-  std::string fromMsgId;
-  if (GetSelectMessageActive())
-  {
-    const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-    const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-    if ((messageSelectionOffset >= 0) && (messageSelectionOffset < (int)messageVec.size()))
-    {
-      auto it = std::next(messageVec.begin(), messageSelectionOffset);
-      fromMsgId = *it;
-    }
-  }
+  const UiChatHistory& history = CurrentHistory();
+  const ChatMessage* selected = GetSelectMessageActive() ? history.SelectedMessage() : nullptr;
 
   std::shared_ptr<FindMessageRequest> findMessageRequest = std::make_shared<FindMessageRequest>();
   findMessageRequest->chatId = chatId;
-  findMessageRequest->fromMsgId = fromMsgId;
-  findMessageRequest->lastMsgId = oldestMessageId;
+  if (selected) findMessageRequest->fromMsgId = selected->id;
+  findMessageRequest->lastMsgId = history.OldestSequenceId();
   findMessageRequest->findPinned = true;
   SendProtocolRequest(profileId, findMessageRequest);
 }
@@ -6074,24 +5531,13 @@ void UiModel::Impl::PerformFindNext(const std::string& p_FindText)
 {
   const std::string profileId = m_CurrentChat.first;
   const std::string chatId = m_CurrentChat.second;
-  std::string& oldestMessageId = m_OldestMessageId[profileId][chatId];
-
-  std::string fromMsgId;
-  if (GetSelectMessageActive())
-  {
-    const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-    const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-    if ((messageSelectionOffset >= 0) && (messageSelectionOffset < (int)messageVec.size()))
-    {
-      auto it = std::next(messageVec.begin(), messageSelectionOffset);
-      fromMsgId = *it;
-    }
-  }
+  const UiChatHistory& history = CurrentHistory();
+  const ChatMessage* selected = GetSelectMessageActive() ? history.SelectedMessage() : nullptr;
 
   std::shared_ptr<FindMessageRequest> findMessageRequest = std::make_shared<FindMessageRequest>();
   findMessageRequest->chatId = chatId;
-  findMessageRequest->fromMsgId = fromMsgId;
-  findMessageRequest->lastMsgId = oldestMessageId;
+  if (selected) findMessageRequest->fromMsgId = selected->id;
+  findMessageRequest->lastMsgId = history.OldestSequenceId();
   findMessageRequest->findText = p_FindText;
   SendProtocolRequest(profileId, findMessageRequest);
 }
@@ -6104,34 +5550,15 @@ void UiModel::Impl::ForwardMessage(const std::pair<std::string, std::string>& p_
 
 void UiModel::Impl::PerformForwardMessage(const std::pair<std::string, std::string>& p_Chat)
 {
-  ChatMessage message;
-  std::string profileId;
-  std::string chatId;
-
+  const std::string profileId = m_CurrentChat.first;
+  const std::string chatId = m_CurrentChat.second;
+  const ChatMessage* selected = CurrentHistory().SelectedMessage();
+  if (!selected)
   {
-    profileId = m_CurrentChat.first;
-    chatId = m_CurrentChat.second;
-    const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-    const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-    const std::unordered_map<std::string, ChatMessage>& messages =
-      m_Messages[profileId][chatId];
-
-    if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size()))
-    {
-      LOG_WARNING("error finding selected message id");
-      return;
-    }
-    auto it = std::next(messageVec.begin(), messageSelectionOffset);
-
-    auto msg = messages.find(*it);
-    if (msg == messages.end())
-    {
-      LOG_WARNING("error finding selected message content");
-      return;
-    }
-
-    message = msg->second;
+    LOG_WARNING("error finding selected message");
+    return;
   }
+  const ChatMessage message = *selected;
 
   // switch current chat to recipient
   bool found = false;
@@ -6168,7 +5595,7 @@ void UiModel::Impl::PerformForwardMessage(const std::pair<std::string, std::stri
   SendProtocolRequest(p_Chat.first, sendMessageRequest);
 
   // reset message offset and selection mode
-  m_MessageOffset[profileId][chatId] = 0;
+  m_ChatHistories.Get(profileId, chatId).GoToNewest();
   SetSelectMessageActive(false);
 }
 
@@ -6221,29 +5648,16 @@ void UiModel::Impl::GotoChat(const std::pair<std::string, std::string>& p_Chat)
 
 void UiModel::Impl::AddQuoteFromSelectedMessage(ChatMessage& p_ChatMessage)
 {
-  const std::string profileId = m_CurrentChat.first;
-  const std::string chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size()))
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message)
   {
-    LOG_WARNING("error finding selected message id");
-    return;
-  }
-  auto it = std::next(messageVec.begin(), messageSelectionOffset);
-
-  auto msg = messages.find(*it);
-  if (msg == messages.end())
-  {
-    LOG_WARNING("error finding selected message content");
+    LOG_WARNING("error finding selected message");
     return;
   }
 
-  p_ChatMessage.quotedId = msg->second.id;
-  p_ChatMessage.quotedText = msg->second.text;
-  p_ChatMessage.quotedSender = msg->second.senderId;
+  p_ChatMessage.quotedId = message->id;
+  p_ChatMessage.quotedText = message->text;
+  p_ChatMessage.quotedSender = message->senderId;
 }
 
 void UiModel::Impl::Draw()
@@ -6257,20 +5671,11 @@ bool UiModel::Impl::AutoCompose()
 
   const std::string& profileId = m_CurrentChat.first;
   const std::string& chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const std::unordered_map<std::string, ChatMessage>& messages = m_Messages[profileId][chatId];
-
-  const int messageOffset = GetSelectMessageActive() ? m_MessageSelectionOffset[profileId][chatId] : 0;
+  const UiChatHistory& history = CurrentHistory();
+  const bool fromSelected = GetSelectMessageActive();
   const int editOffset = GetEditMessageActive() ? 1 : 0;
-  const int offset = messageOffset + editOffset;
 
-  if ((offset < 0) || (offset >= (int)messageVec.size()))
-  {
-    LOG_WARNING("end of message history");
-    return false;
-  }
-  auto it = std::next(messageVec.begin(), offset);
-  if (it == messageVec.end())
+  if (!history.MessageForCompose(editOffset, fromSelected))
   {
     LOG_WARNING("end of message history");
     return false;
@@ -6278,16 +5683,12 @@ bool UiModel::Impl::AutoCompose()
 
   std::string historyStr;
   static const int autoComposeHistoryCount = UiConfig::GetNum("auto_compose_history_count");
-  for (int i = 0; (i < autoComposeHistoryCount) && (it != messageVec.end()); ++i, ++it)
+  for (int i = 0; i < autoComposeHistoryCount; ++i)
   {
-    auto msgIt = messages.find(*it);
-    if (msgIt == messages.end())
-    {
-      LOG_WARNING("error finding message");
-      continue;
-    }
+    const ChatMessage* message = history.MessageForCompose(editOffset + i, fromSelected);
+    if (!message) break;
 
-    const ChatMessage& msg = msgIt->second;
+    const ChatMessage& msg = *message;
     std::string text = msg.text;
     StrUtil::ReplaceString(text, "\n", " ");
     if (text.empty())
@@ -6365,16 +5766,11 @@ bool UiModel::Impl::DescribeImage()
 
   const std::string& profileId = m_CurrentChat.first;
   const std::string& chatId = m_CurrentChat.second;
-  const std::vector<std::string>& messageVec = m_MessageVec[profileId][chatId];
-  const int messageSelectionOffset = m_MessageSelectionOffset[profileId][chatId];
-  if ((messageSelectionOffset < 0) || (messageSelectionOffset >= (int)messageVec.size())) return false;
-  auto msgIt = std::next(messageVec.begin(), messageSelectionOffset);
+  const ChatMessage* message = CurrentHistory().SelectedMessage();
+  if (!message) return false;
 
-  const std::string imageMsgId = *msgIt;
-  auto& messages = m_Messages[profileId][chatId];
-  auto srcIt = messages.find(imageMsgId);
-  if (srcIt == messages.end()) return false;
-  const int64_t imageTimeSent = srcIt->second.timeSent;
+  const std::string imageMsgId = message->id;
+  const int64_t imageTimeSent = message->timeSent;
 
   std::string filePath;
   if (!GetMessageAttachmentPath(filePath, DownloadFileActionNone))
@@ -6410,34 +5806,7 @@ bool UiModel::Impl::DescribeImage()
     localMsg.isOutgoing = false;
     localMsg.isRead = true;
 
-    std::vector<std::string>& msgVec = m_MessageVec[profileId][chatId];
-    const int viewportOffset = m_MessageOffset[profileId][chatId];
-    const std::string viewportMessageId = ((viewportOffset >= 0) && (viewportOffset < (int)msgVec.size())) ?
-      msgVec[viewportOffset] : "";
-    auto existingIt = messages.find(localId);
-    if (existingIt == messages.end())
-    {
-      msgVec.push_back(localId);
-    }
-    messages[localId] = localMsg;
-
-    std::sort(msgVec.begin(), msgVec.end(),
-              [&](const std::string& lhs, const std::string& rhs) -> bool
-    {
-      return messages.at(lhs).timeSent > messages.at(rhs).timeSent;
-    });
-
-    auto imageIt = std::find(msgVec.begin(), msgVec.end(), imageMsgId);
-    if (imageIt != msgVec.end())
-    {
-      m_MessageSelectionOffset[profileId][chatId] = std::distance(msgVec.begin(), imageIt);
-    }
-    auto viewportIt = std::find(msgVec.begin(), msgVec.end(), viewportMessageId);
-    if (viewportIt != msgVec.end())
-    {
-      m_MessageOffset[profileId][chatId] = std::distance(msgVec.begin(), viewportIt);
-    }
-
+    m_ChatHistories.Get(profileId, chatId).Update({ localMsg }, false, UiChatHistory::ViewportAnchor::KeepMessage);
     UpdateHistory();
   }
 
@@ -7161,29 +6530,10 @@ bool UiModel::GetMessageDialogActiveLocked()
   return GetImpl().GetMessageDialogActive();
 }
 
-int UiModel::GetMessageOffsetLocked(const std::string& p_ProfileId, const std::string& p_ChatId)
+const UiChatHistory& UiModel::GetCurrentHistoryLocked()
 {
   nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetMessageOffset(p_ProfileId, p_ChatId);
-}
-
-int UiModel::GetMessageSelectionOffsetLocked(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetMessageSelectionOffset(p_ProfileId, p_ChatId);
-}
-
-std::unordered_map<std::string, ChatMessage>& UiModel::GetMessagesLocked(const std::string& p_ProfileId,
-                                                                         const std::string& p_ChatId)
-{
-  nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetMessages(p_ProfileId, p_ChatId);
-}
-
-std::vector<std::string>& UiModel::GetMessageVecLocked(const std::string& p_ProfileId, const std::string& p_ChatId)
-{
-  nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetMessageVec(p_ProfileId, p_ChatId);
+  return GetImpl().CurrentHistory();
 }
 
 std::string UiModel::GetProfileDisplayNameLocked(const std::string& p_ProfileId)

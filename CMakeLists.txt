@@ -416,6 +416,8 @@ add_executable(nchat
   src/theme.h
   src/ui.cpp
   src/ui.h
+  src/uichathistory.cpp
+  src/uichathistory.h
   src/uichatlistdialog.cpp
   src/uichatlistdialog.h
   src/uicolorconfig.cpp
