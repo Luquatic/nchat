@@ -51,11 +51,6 @@ void UiView::Init()
   }
   m_UiScreen = std::make_shared<UiScreen>();
 
-  const int listWidth = GetVisibleListWidth(m_ListEnabled ? m_ListWidth : 0);
-  const bool listVisible = (listWidth > 0);
-  const int chatX = listVisible ? listWidth + 1 : 0;
-  const int chatWidth = m_UiScreen->W() - chatX;
-
   {
     int w = m_UiScreen->W();
     int h = 1;
@@ -73,6 +68,12 @@ void UiView::Init()
     UiViewParams params(x, y, w, h, m_HelpEnabled, m_UiModel);
     m_UiHelpView = std::make_shared<UiHelpView>(params);
   }
+
+  const int listWidth = GetVisibleListWidth(m_ListEnabled ? m_ListWidth : 0);
+  const int listHeight = GetListHeight();
+  const bool listVisible = (listWidth > 0);
+  const int chatX = listVisible ? listWidth + 1 : 0;
+  const int chatWidth = m_UiScreen->W() - chatX;
 
   {
     int w = chatWidth;
@@ -94,27 +95,24 @@ void UiView::Init()
 
   {
     int w = listWidth;
-    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = 0;
     int y = m_UiTopView->H();
-    UiViewParams params(x, y, w, h, listVisible, m_UiModel);
+    UiViewParams params(x, y, w, listHeight, listVisible, m_UiModel);
     m_UiListView = std::make_shared<UiListView>(params);
   }
 
   {
     int w = 1;
-    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
     int x = m_UiListView->X() + m_UiListView->W();
     int y = m_UiTopView->H();
-    UiViewParams params(x, y, w, h, listVisible, m_UiModel);
+    UiViewParams params(x, y, w, listHeight, listVisible, m_UiModel);
     m_UiListBorderView = std::make_shared<UiListBorderView>(params);
   }
 
   {
     int x = m_UiListBorderView->X() + m_UiListBorderView->W();
     int w = m_UiScreen->W() - x;
-    int h = m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H() -
-      m_UiEntryView->H() - m_UiStatusView->H();
+    int h = listHeight - m_UiEntryView->H() - m_UiStatusView->H();
     int y = m_UiTopView->H();
     UiViewParams params(x, y, w, h, m_HistoryEnabled, m_UiModel);
     m_UiHistoryView = std::make_shared<UiHistoryView>(params);
@@ -195,10 +193,14 @@ bool UiView::EnsureListVisible()
   return IsListVisible();
 }
 
+int UiView::GetListHeight() const
+{
+  return m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
+}
+
 int UiView::GetVisibleListWidth(int p_RequestedWidth) const
 {
-  const int listHeight = m_UiScreen->H() - (m_TopEnabled ? 1 : 0) - (m_HelpEnabled ? 1 : 0);
-  if (listHeight < 3) return 0;
+  if (GetListHeight() < 3) return 0;
   return UiListLayout::VisibleWidth(m_UiScreen->W(), p_RequestedWidth);
 }
 

@@ -89,6 +89,13 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
+  static const std::vector<std::wstring> vimEditMessageHelpItems = []()
+  {
+    std::vector<std::wstring> helpItems = editMessageHelpItems;
+    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
+    return helpItems;
+  }();
+
   static std::vector<std::wstring> mainPreHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
@@ -135,10 +142,7 @@ void UiHelpView::Draw()
   static const std::vector<std::wstring> vimComposerHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
-    if (UiKeyConfig::GetKey("focus_chat_list") != UiKeyConfig::GetKey("toggle_list"))
-    {
-      AppendHelpItem("focus_chat_list", "ChatList", helpItems);
-    }
+    AppendHelpItem("focus_chat_list", "ChatList", helpItems);
     AppendHelpItem("send_msg", "Send", helpItems);
     return helpItems;
   }();
@@ -185,10 +189,7 @@ void UiHelpView::Draw()
   static const std::vector<std::wstring> chatListOpenHelpItems = []()
   {
     std::vector<std::wstring> helpItems;
-    if (UiKeyConfig::GetKey("focus_composer") != UiKeyConfig::GetKey("toggle_list"))
-    {
-      AppendHelpItem("focus_composer", "Open/Back", helpItems);
-    }
+    AppendHelpItem("focus_composer", "Open/Back", helpItems);
     AppendHelpItem("ok", "Open", helpItems);
     return helpItems;
   }();
@@ -328,6 +329,7 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> fileListDialogHelpViews;
   static std::vector<std::wstring> messageDialogHelpViews;
   static std::vector<std::wstring> editMessageHelpViews;
+  static std::vector<std::wstring> vimEditMessageHelpViews;
   static std::vector<std::wstring> legacySelectHelpViews;
   static std::vector<std::wstring> legacyDefaultHelpViews;
   static std::vector<std::wstring> vimNormalSelectHelpViews;
@@ -349,6 +351,7 @@ void UiHelpView::Draw()
     fileListDialogHelpViews = GetHelpViews(maxW, fileListDialogHelpItems, otherHelpItem);
     messageDialogHelpViews = GetHelpViews(maxW, messageDialogHelpItems, otherHelpItem);
     editMessageHelpViews = GetHelpViews(maxW, editMessageHelpItems, otherHelpItem);
+    vimEditMessageHelpViews = GetHelpViews(maxW, vimEditMessageHelpItems, otherHelpItem);
     legacySelectHelpViews = GetHelpViews(maxW, legacySelectHelpItems, otherHelpItem);
     legacyDefaultHelpViews = GetHelpViews(maxW, legacyDefaultHelpItems, otherHelpItem);
     vimNormalSelectHelpViews = GetHelpViews(maxW, vimNormalSelectHelpItems, otherHelpItem);
@@ -381,14 +384,16 @@ void UiHelpView::Draw()
   {
     wstr = messageDialogHelpViews.at(m_Model->GetHelpOffsetLocked() % messageDialogHelpViews.size());
   }
-  else if (m_Model->GetEditMessageActiveLocked())
-  {
-    wstr = editMessageHelpViews.at(m_Model->GetHelpOffsetLocked() % editMessageHelpViews.size());
-  }
   else if (m_Model->GetChatNavigationFocusedLocked())
   {
     const std::vector<std::wstring>& helpViews = m_Model->GetChatNavigationFilteringLocked() ?
       chatFilterHelpViews : chatNavigationHelpViews;
+    wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
+  }
+  else if (m_Model->GetEditMessageActiveLocked())
+  {
+    const std::vector<std::wstring>& helpViews = m_Model->GetVimModeLocked() ? vimEditMessageHelpViews :
+      editMessageHelpViews;
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   }
   else if (m_Model->GetSelectMessageActiveLocked())
@@ -536,6 +541,17 @@ std::string UiHelpView::GetKeyDisplay(const std::string& p_Func)
   else if (keyName == "KEY_BACKSPACE")
   {
     return "\xe2\x8c\xab";
+  }
+  else if ((keyName.compare(0, 5, "KEY_F") == 0) && StrUtil::IsInteger(keyName.substr(5)) &&
+           (UiKeyConfig::GetKeyCode(keyName) != -1))
+  {
+    return keyName.substr(4);
+  }
+
+  if (((p_Func == "focus_chat_list") || (p_Func == "focus_composer")) &&
+      (UiKeyConfig::GetKey(p_Func) != -1))
+  {
+    return keyName;
   }
 
   return "";

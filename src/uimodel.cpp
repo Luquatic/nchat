@@ -874,6 +874,15 @@ void UiModel::Impl::ClearVimVisualSelection()
   m_VimVisual = false;
   m_VimVisualLinewise = false;
   m_VimVisualAnchor = 0;
+  m_VimVisualChat = s_ChatNone;
+}
+
+void UiModel::Impl::ClearVimVisualSelectionForChatChange()
+{
+  if (!m_VimVisual || (m_VimVisualChat == m_CurrentChat)) return;
+
+  ClearVimVisualSelection();
+  SetVimInsertMode(false);
 }
 
 void UiModel::Impl::BeginVimEdit()
@@ -949,8 +958,6 @@ std::vector<UiChatListItem> UiModel::Impl::GetChatListItems()
 
 void UiModel::Impl::FocusChatNavigation()
 {
-  if (m_EditMessageActive) return;
-
   if (!m_View->EnsureListVisible()) return;
 
   AnyUserKeyInput();
@@ -981,11 +988,9 @@ void UiModel::Impl::OpenChatNavigationCandidate(bool p_RefreshCurrentChat)
   const UiChatListItem candidate = m_ChatNavigation.GetCandidate();
   const auto chat = std::make_pair(candidate.profileId, candidate.chatId);
   CancelChatNavigation();
-  if (!hasCandidate) return;
+  if (!hasCandidate || GetEditMessageActive()) return;
 
-  const bool switchingChat = (chat != m_CurrentChat);
-  if (!switchingChat && !p_RefreshCurrentChat) return;
-  if (switchingChat) ClearVimVisualSelection();
+  if ((chat == m_CurrentChat) && !p_RefreshCurrentChat) return;
   GotoChat(chat);
 }
 
@@ -1943,17 +1948,11 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
         break;
       }
     case L'v':
-      m_VimVisual = !m_VimVisual;
-      m_VimVisualLinewise = false;
-      m_VimVisualAnchor = entryPos;
-      m_View->SetStatusDirty(true);
-      UpdateHelp();
-      UpdateEntry();
-      break;
     case L'V':
       m_VimVisual = !m_VimVisual;
-      m_VimVisualLinewise = m_VimVisual;
+      m_VimVisualLinewise = m_VimVisual && (p_Key == L'V');
       m_VimVisualAnchor = entryPos;
+      m_VimVisualChat = m_CurrentChat;
       m_View->SetStatusDirty(true);
       UpdateHelp();
       UpdateEntry();
@@ -4116,6 +4115,7 @@ std::string UiModel::Impl::GetChatStatus(const std::string& p_ProfileId, const s
 void UiModel::Impl::OnCurrentChatChanged()
 {
   UiKeyInput::CancelPastes();
+  ClearVimVisualSelectionForChatChange();
   LOG_TRACE("current chat %s %s", m_CurrentChat.first.c_str(), m_CurrentChat.second.c_str());
   if (m_HomeFetchChat != m_CurrentChat) m_HomeFetchChat = s_ChatNone;
   SetHistoryInteraction(false);
@@ -4521,6 +4521,7 @@ bool UiModel::Impl::SetCurrentChatIndexIfNotSet()
   UiKeyInput::CancelPastes();
   m_CurrentChatIndex = 0;
   m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
+  ClearVimVisualSelectionForChatChange();
 
   UpdateHistory();
   return true;
@@ -5950,8 +5951,7 @@ void UiModel::KeyHandler(wint_t p_Key)
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     vimMode = GetImpl().GetVimMode();
     chatNavigationFocused = GetImpl().GetChatNavigationFocused();
-    // Keep an existing visibility shortcut working if it collides with a new focus binding.
-    if (vimMode && (p_Key != keyToggleList))
+    if (vimMode)
     {
       if (!chatNavigationFocused && (p_Key == keyFocusChatList))
       {

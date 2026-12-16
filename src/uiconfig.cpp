@@ -8,6 +8,7 @@
 #include "uiconfig.h"
 
 #include <map>
+#include <string>
 
 #include "fileutil.h"
 #include "strutil.h"

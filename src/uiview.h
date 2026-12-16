@@ -54,6 +54,7 @@ protected:
   void Draw();
 
 private:
+  int GetListHeight() const;
   int GetVisibleListWidth(int p_RequestedWidth) const;
 
   UiModel* m_UiModel = nullptr;

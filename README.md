@@ -107,26 +107,7 @@ Interactive Commands:
     Alt-,       decrease contact list width
     Alt-.       increase contact list width
 
-In Vim mode, `Ctrl-H` shows the chat list if it fits and gives it focus. Use
-`j`/`k` or the arrow keys to browse without changing the active chat. Press
-`/` in the focused list to fuzzy-filter; while typing, `j` and `k` are text,
-and the arrows or `Ctrl-N`/`Ctrl-P` move through matches.
-
-Press `Ctrl-L` (even while typing a filter) or `Enter` to open the highlighted
-chat. If nothing is highlighted, `Ctrl-L` returns to the current chat.
-`Esc` first leaves filter input, then clears any remaining filter, then leaves
-the list; `q` leaves the list immediately when you are not typing a filter.
-The divider uses the read-row foreground until the list or filter takes focus,
-when it uses the theme's configured divider foreground.
-
-If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
-`focus_chat_list` in `key.conf`. If you previously used a custom `goto_chat`
-binding in Vim mode, move it to `focus_chat_list`. `goto_chat` still opens the
-legacy picker when `vim_mode=0`.
-
-The old default `Ctrl-L` list toggle moves to `Alt-L` automatically. Custom
-`toggle_list` bindings are kept and take precedence over a conflicting focus
-shortcut; rebind the affected focus shortcut to use both actions.
+See [Vim mode](#vim_mode) for chat list navigation, filtering, and remapping.
 
 Interactive Commands for Selected Message:
 
@@ -987,7 +968,8 @@ Visual mode (`v`) highlights the selection and applies `d c y x` to it.
 `vig` selects the entire compose buffer regardless of the cursor position.
 Up and Down navigate message history in both insert and normal modes.
 
-Use `Ctrl-H` to focus the chat list from any composer mode. In the focused list,
+Use `Ctrl-H` to show the chat list if it fits and focus it from any composer mode.
+In the focused list,
 `j`/`k` and the arrow keys move the highlight without changing the active chat;
 `gg`/`G` move to the first/last visible chat. `/` enters fuzzy filtering from the
 list. While typing, use Up/Down or `Ctrl-N`/`Ctrl-P` to move through matches, and
@@ -996,10 +978,23 @@ returns to the composer on successive presses. `q` returns to the composer
 outside filter input.
 
 Enter and `Ctrl-L` open the highlighted chat. If there is no highlight,
-`Ctrl-L` returns to the composer in the current chat. Candidate matches are ranked
-by contiguous, word-boundary, early, and tightly grouped characters.
+`Ctrl-L` returns to the composer in the current chat. When editing a sent message,
+either key returns to that edit; finish or cancel it before switching chats.
+Candidate matches are ranked by contiguous, word-boundary, early, and tightly
+grouped characters.
 
-When `vim_mode=0`, chat selection remains in the modal picker.
+The divider uses the read-row foreground until the list or filter takes focus,
+when it uses the theme's configured divider foreground (gray and green by default).
+
+If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
+`focus_chat_list` in `key.conf`. If you previously used a custom `goto_chat`
+binding in Vim mode, move it to `focus_chat_list`. `goto_chat` still opens the
+legacy picker when `vim_mode=0`.
+
+The old default `Ctrl-L` list toggle moves to `Alt-L` automatically. Existing
+bindings take precedence over conflicting new defaults. A custom `toggle_list`
+binding also takes precedence over a conflicting focus shortcut. Rebind the
+unavailable action in `key.conf` to use both.
 
 ~/.config/nchat/key.conf
 ------------------------
@@ -1141,14 +1136,14 @@ This configuration file holds user interface color settings. Default content:
     list_attr=
     list_attr_selected=reverse
     list_color_bg=
-    list_color_fg=
+    list_color_fg=gray
     list_color_selected_bg=
     list_color_selected_fg=
     list_color_unread_bg=
     list_color_unread_fg=
     listborder_attr=
     listborder_color_bg=
-    listborder_color_fg=
+    listborder_color_fg=green
     status_attr=reverse
     status_color_bg=
     status_color_fg=

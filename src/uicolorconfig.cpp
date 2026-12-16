@@ -60,14 +60,14 @@ void UiColorConfig::Init()
     { "list_attr", "" },
     { "list_attr_selected", "reverse" },
     { "list_color_bg", "" },
-    { "list_color_fg", "" },
+    { "list_color_fg", "gray" },
     { "list_color_selected_bg", "" },
     { "list_color_selected_fg", "" },
     { "list_color_unread_fg", "" },
     { "list_color_unread_bg", "" },
     { "listborder_attr", "" },
     { "listborder_color_bg", "" },
-    { "listborder_color_fg", "" },
+    { "listborder_color_fg", "green" },
 
     { "history_text_attr", "" },
     { "history_text_attr_selected", "reverse" },
@@ -116,6 +116,11 @@ void UiColorConfig::Init()
 
   const std::string configPath(FileUtil::GetApplicationDir() + std::string("/color.conf"));
   m_Config = Config(configPath, defaultConfig);
+  if (m_Config.Get("list_color_fg").empty() && m_Config.Get("listborder_color_fg").empty())
+  {
+    m_Config.Set("list_color_fg", defaultConfig.at("list_color_fg"));
+    m_Config.Set("listborder_color_fg", defaultConfig.at("listborder_color_fg"));
+  }
 
   if (has_colors())
   {
@@ -226,16 +231,10 @@ int UiColorConfig::GetUserColorPair(const std::string& p_Param, const std::strin
   auto colorPair = colorPairs.find(userIdColor);
   if (colorPair != colorPairs.end()) return colorPair->second;
 
-  ++colorPairId;
-  const int id = colorPairId;
-  const int fg = GetColorId(userColors.at(userIdColor));
-  const int bg = GetColorId(m_Config.Get(p_Param + "_bg"));
-  init_pair(id, fg, bg);
-
-  LOG_TRACE("user color %s %d id %d fg %d bg %d", p_UserId.c_str(), userIdColor, id, fg, bg);
-
-  colorPairs[userIdColor] = COLOR_PAIR(id);
-  return colorPairs[userIdColor];
+  const int pair = InitColorPair("user color " + p_UserId, userColors.at(userIdColor),
+                                 m_Config.Get(p_Param + "_bg"));
+  colorPairs[userIdColor] = pair;
+  return pair;
 }
 
 bool UiColorConfig::IsUserColor(const std::string& p_Param)
@@ -278,6 +277,7 @@ int UiColorConfig::GetColorId(const std::string& p_Str)
       { "magenta", COLOR_MAGENTA },
       { "cyan", COLOR_CYAN },
       { "white", COLOR_WHITE },
+      { "gray", (COLORS > 8) ? 8 : COLOR_WHITE },
     };
     colors.insert(basicColors.begin(), basicColors.end());
 
@@ -286,7 +286,6 @@ int UiColorConfig::GetColorId(const std::string& p_Str)
       const int BRIGHT = 8;
       const std::map<std::string, int> extendedColors =
       {
-        { "gray", BRIGHT | COLOR_BLACK },
         { "bright_black", BRIGHT | COLOR_BLACK },
         { "bright_red", BRIGHT | COLOR_RED },
         { "bright_green", BRIGHT | COLOR_GREEN },

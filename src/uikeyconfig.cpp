@@ -21,6 +21,7 @@
 
 Config UiKeyConfig::m_Config;
 std::map<std::string, int> UiKeyConfig::m_KeyCodes;
+static std::set<std::string> unavailablePaneBindings;
 
 void UiKeyConfig::InitKeyCodes(bool p_MapKeys)
 {
@@ -305,6 +306,44 @@ void UiKeyConfig::Init(bool p_MapKeys)
 
   DetectConflicts();
   InitKeyCodes(p_MapKeys);
+  if (p_MapKeys) ResolvePaneBindings(defaultConfig);
+}
+
+void UiKeyConfig::ResolvePaneBindings(const std::map<std::string, std::string>& p_Defaults)
+{
+  static const std::set<std::string> paneBindings = { "focus_chat_list", "focus_composer", "toggle_list" };
+  unavailablePaneBindings.clear();
+
+  // Keep existing actions on keys newly claimed by pane defaults.
+  std::set<int> existingKeys;
+  for (const auto& binding : m_Config.GetMap())
+  {
+    if (paneBindings.count(binding.first)) continue;
+    for (const std::string& keyName : SplitKeyList(binding.second))
+    {
+      existingKeys.insert(GetKeyCode(keyName));
+    }
+  }
+
+  for (const std::string& action : paneBindings)
+  {
+    const std::string binding = m_Config.Get(action);
+    if ((binding == p_Defaults.at(action)) && existingKeys.count(GetKeyCode(binding)))
+    {
+      LOG_WARNING("default binding for '%s' conflicts with an existing action", action.c_str());
+      unavailablePaneBindings.insert(action);
+    }
+  }
+
+  const int toggleKey = GetKey("toggle_list");
+  if (toggleKey == -1) return;
+  for (const std::string& action : paneBindings)
+  {
+    if ((action != "toggle_list") && (GetKey(action) == toggleKey))
+    {
+      unavailablePaneBindings.insert(action);
+    }
+  }
 }
 
 void UiKeyConfig::Cleanup()
@@ -314,12 +353,13 @@ void UiKeyConfig::Cleanup()
 
 std::string UiKeyConfig::GetStr(const std::string& p_Param)
 {
+  if (unavailablePaneBindings.count(p_Param)) return "KEY_NONE";
   return m_Config.Get(p_Param);
 }
 
 int UiKeyConfig::GetKey(const std::string& p_Param)
 {
-  return GetKeyCode(m_Config.Get(p_Param));
+  return GetKeyCode(GetStr(p_Param));
 }
 
 std::string UiKeyConfig::GetKeyName(int p_KeyCode)
@@ -476,7 +516,8 @@ int UiKeyConfig::GetKeyCode(const std::string& p_KeyName)
 int UiKeyConfig::GetVirtualKeyCodeFromOct(const std::string& p_KeyOct, int p_KeyCode /*= -1*/)
 {
   static std::map<std::string, int> reservedVirtualKeyCodes;
-  auto it = reservedVirtualKeyCodes.find(p_KeyOct);
+  const std::string keyStr = StrUtil::StrFromOct(p_KeyOct);
+  auto it = reservedVirtualKeyCodes.find(keyStr);
   if (it != reservedVirtualKeyCodes.end())
   {
     return it->second;
@@ -485,7 +526,6 @@ int UiKeyConfig::GetVirtualKeyCodeFromOct(const std::string& p_KeyOct, int p_Key
   {
     // use specified key code if provided, otherwise reserve a new one
     int keyCode = (p_KeyCode != -1) ? p_KeyCode : ReserveVirtualKeyCode();
-    std::string keyStr = StrUtil::StrFromOct(p_KeyOct);
     if (define_key(keyStr.c_str(), keyCode) == OK)
     {
       LOG_TRACE("define '%s' code 0x%x", p_KeyOct.c_str(), keyCode);
@@ -495,7 +535,7 @@ int UiKeyConfig::GetVirtualKeyCodeFromOct(const std::string& p_KeyOct, int p_Key
       LOG_WARNING("define '%s' code 0x%x failed", p_KeyOct.c_str(), keyCode);
     }
 
-    reservedVirtualKeyCodes[p_KeyOct] = keyCode;
+    reservedVirtualKeyCodes[keyStr] = keyCode;
     return keyCode;
   }
 }

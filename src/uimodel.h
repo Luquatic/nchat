@@ -56,6 +56,7 @@ private:
     void VimNormalKey(wint_t p_Key);
     void ResetVimPendingCommand();
     void ClearVimVisualSelection();
+    void ClearVimVisualSelectionForChatChange();
     void SetVimInsertMode(bool p_Insert);
     bool GetVimInsertMode() const { return m_VimInsertMode; }
     bool GetVimMode() const { return m_VimMode; }
@@ -372,6 +373,7 @@ private:
     bool m_VimVisual = false;      // visual mode active
     bool m_VimVisualLinewise = false; // V started visual in linewise mode
     int m_VimVisualAnchor = 0;     // selection anchor pos
+    std::pair<std::string, std::string> m_VimVisualChat;
     std::wstring m_VimRegister;    // yank/delete register for p/P
     wint_t m_VimLastFindKey = 0;   // for ; and ,
     wint_t m_VimLastFindChar = 0;

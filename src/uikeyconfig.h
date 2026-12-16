@@ -34,6 +34,7 @@ private:
   static int ReserveVirtualKeyCode();
   static int GetFunctionKeyOffset();
   static void DetectConflicts();
+  static void ResolvePaneBindings(const std::map<std::string, std::string>& p_Defaults);
 
 private:
   static Config m_Config;
