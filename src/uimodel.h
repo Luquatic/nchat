@@ -281,6 +281,7 @@ private:
     void EntryConvertEmojiEnabled();
     void SetProtocolUiControl(const std::string& p_ProfileId, bool& p_IsTakeControl);
     void PerformFindNext(const std::string& p_FindText);
+    std::shared_ptr<FindMessageRequest> CreateFindMessageRequest();
     bool IsChatForceHidden(const std::string& p_ChatId);
     bool IsChatForceMuted(const std::string& p_ChatId);
     void AddQuoteFromSelectedMessage(ChatMessage& p_ChatMessage);
@@ -346,7 +347,7 @@ private:
     bool m_FindMessageActive = false;
 
     bool m_TriggerTerminalBell = false;
-    bool m_HomeFetchAll = false;
+    std::pair<std::string, std::string> m_HomeFetchChat;
     bool m_TerminalActive = true;
     bool m_HistoryInteraction = false;
 

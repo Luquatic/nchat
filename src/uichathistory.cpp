@@ -31,11 +31,9 @@ void UiChatHistory::SelectOlder(int p_VisibleCount)
 
   m_Selection = std::min(m_Selection + 1, (int)m_Order.size() - 1);
   const int visibleCount = std::max(p_VisibleCount, 1);
-  const int firstVisible = m_Selection - visibleCount + 1;
-  const int viewport = std::min(std::max(m_Viewport, firstVisible), m_Selection);
-  if (viewport != m_Viewport)
+  if ((m_Selection - m_Viewport) >= visibleCount)
   {
-    m_Viewport = viewport;
+    ++m_Viewport;
     m_PageReturns.clear();
   }
 }
@@ -88,9 +86,14 @@ bool UiChatHistory::GoToOldest()
   return true;
 }
 
-void UiChatHistory::GoToNewest()
+void UiChatHistory::ResetViewport()
 {
   m_Viewport = 0;
+}
+
+void UiChatHistory::GoToNewest()
+{
+  ResetViewport();
   m_PageReturns.clear();
 }
 
@@ -104,9 +107,9 @@ bool UiChatHistory::PositionOn(const std::string& p_Id)
   return true;
 }
 
-bool UiChatHistory::AdvanceHomeFetch(int p_BatchSize)
+bool UiChatHistory::AdvanceHomeFetch(int p_ReceivedCount)
 {
-  if ((p_BatchSize == 1) && ((m_Order.size() % HomeBatchSize) != 0)) return false;
+  if ((p_ReceivedCount == 1) && ((m_Order.size() % HomeBatchSize) != 0)) return false;
 
   GoToOldest();
   return true;
@@ -116,12 +119,7 @@ UiChatHistory::Request UiChatHistory::RequestOlder(int p_HistoryLines, bool p_Se
                                                   bool p_HomeFetchAll)
 {
   // Non-sequential lookups may populate the view without advancing the paging cursor.
-  int loaded = 0;
-  if (!m_OldestSequenceId.empty())
-  {
-    const auto oldest = std::find(m_Order.rbegin(), m_Order.rend(), m_OldestSequenceId);
-    loaded = std::distance(m_Order.begin(), oldest.base());
-  }
+  const int loaded = m_OldestSequenceId.empty() ? 0 : FindOffset(m_OldestSequenceId) + 1;
   const int position = p_SelectionActive ? std::max(m_Viewport, m_Selection) : m_Viewport;
   const int ahead = p_HomeFetchAll ? HomeBatchSize : (((p_HistoryLines * 2) / 3) + 1);
   const int limit = position + 1 + ahead - loaded;
@@ -188,14 +186,15 @@ int UiChatHistory::FindOffset(const std::string& p_Id) const
 }
 
 std::vector<const ChatMessage*> UiChatHistory::Update(const std::vector<ChatMessage>& p_Messages,
-                                                      bool p_Sequence, ViewportAnchor p_Anchor)
+                                                      bool p_Sequence, bool p_SelectionActive,
+                                                      ViewportAnchor p_Anchor)
 {
   if (p_Messages.empty()) return {};
 
   // Offset zero follows the live conversation unless the caller explicitly anchors it.
   const bool keepAnchor = (m_Viewport > 0) || (p_Anchor == ViewportAnchor::KeepMessage);
   const ChatMessage* anchor = keepAnchor ? MessageAt(m_Viewport) : nullptr;
-  const ChatMessage* selected = SelectedMessage();
+  const ChatMessage* selected = p_SelectionActive ? SelectedMessage() : nullptr;
   std::vector<const ChatMessage*> inserted;
   for (const ChatMessage& message : p_Messages)
   {
@@ -210,10 +209,14 @@ std::vector<const ChatMessage*> UiChatHistory::Update(const std::vector<ChatMess
       result.first->second = message;
     }
 
-    if (p_Sequence && ((m_OldestSequenceTime == 0) || (message.timeSent < m_OldestSequenceTime)))
+    if (p_Sequence)
     {
-      m_OldestSequenceTime = message.timeSent;
-      m_OldestSequenceId = message.id;
+      m_SequenceIds.insert(message.id);
+      if (m_OldestSequenceId.empty() || (message.timeSent < m_OldestSequenceTime))
+      {
+        m_OldestSequenceTime = message.timeSent;
+        m_OldestSequenceId = message.id;
+      }
     }
   }
   std::sort(m_Order.begin(), m_Order.end(), [&](const std::string& p_Left, const std::string& p_Right)
@@ -231,13 +234,28 @@ void UiChatHistory::Delete(const std::string& p_Id)
   const int position = FindOffset(p_Id);
   if (position >= 0)
   {
+    const bool deletedSequenceBoundary = (p_Id == m_OldestSequenceId);
     m_Order.erase(m_Order.begin() + position);
+    m_SequenceIds.erase(p_Id);
+    m_RequestedFromIds.erase(p_Id);
     m_Messages.erase(p_Id);
     if (position < m_Viewport) --m_Viewport;
     if (position < m_Selection) --m_Selection;
     const int last = std::max((int)m_Order.size() - 1, 0);
     m_Viewport = std::min(m_Viewport, last);
     m_Selection = std::min(m_Selection, last);
+
+    if (deletedSequenceBoundary)
+    {
+      const auto oldest = std::find_if(m_Order.rbegin(), m_Order.rend(), [&](const std::string& p_MessageId)
+      {
+        return m_SequenceIds.count(p_MessageId) != 0;
+      });
+      m_OldestSequenceId = (oldest == m_Order.rend()) ? "" : *oldest;
+      m_OldestSequenceTime = m_OldestSequenceId.empty() ? 0 : m_Messages.at(m_OldestSequenceId).timeSent;
+      // The replacement cursor (or the live edge) may have supplied the deleted message.
+      m_RequestedFromIds.erase(m_OldestSequenceId);
+    }
   }
   m_PageReturns.clear();
 }

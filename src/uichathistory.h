@@ -41,9 +41,11 @@ public:
   bool PageOlder(int p_VisibleCount);
   bool PageNewer();
   bool GoToOldest();
+  void ResetViewport();
   void GoToNewest();
   bool PositionOn(const std::string& p_Id);
-  bool AdvanceHomeFetch(int p_BatchSize);
+  // For a nonempty response, returns whether the caller should request another Home batch.
+  bool AdvanceHomeFetch(int p_ReceivedCount);
   Request RequestOlder(int p_HistoryLines, bool p_SelectionActive, bool p_HomeFetchAll);
   Request RequestHomeCache();
   const std::string& OldestSequenceId() const;
@@ -54,6 +56,7 @@ public:
   VisibleEntry VisibleMessage(int p_Index, bool p_SelectionActive) const;
   // Newly inserted messages in input order; the pointers borrow from p_Messages.
   std::vector<const ChatMessage*> Update(const std::vector<ChatMessage>& p_Messages, bool p_Sequence,
+                                         bool p_SelectionActive = false,
                                          ViewportAnchor p_Anchor = ViewportAnchor::FollowLive);
   void Delete(const std::string& p_Id);
   void SetRead(const std::string& p_Id, bool p_IsRead);
@@ -70,6 +73,7 @@ private:
   int m_Viewport = 0;
   int m_Selection = 0;
   std::vector<int> m_PageReturns;
+  std::unordered_set<std::string> m_SequenceIds;
   std::string m_OldestSequenceId;
   int64_t m_OldestSequenceTime = 0;
   std::unordered_set<std::string> m_RequestedFromIds;

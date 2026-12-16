@@ -473,10 +473,10 @@ void UiModel::Impl::AnyUserKeyInput()
     LOG_TRACE("set current chat on key input");
   }
 
-  if (m_HomeFetchAll)
+  if (m_HomeFetchChat != s_ChatNone)
   {
     LOG_TRACE("home fetch stopped");
-    m_HomeFetchAll = false;
+    m_HomeFetchChat = s_ChatNone;
   }
 }
 
@@ -2136,8 +2136,8 @@ void UiModel::Impl::OnKeyNextChat()
   }
 
   m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
-  OnCurrentChatChanged();
   SetSelectMessageActive(false);
+  OnCurrentChatChanged();
 }
 
 void UiModel::Impl::OnKeyPrevChat()
@@ -2155,8 +2155,8 @@ void UiModel::Impl::OnKeyPrevChat()
   }
 
   m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
-  OnCurrentChatChanged();
   SetSelectMessageActive(false);
+  OnCurrentChatChanged();
 }
 
 void UiModel::Impl::OnKeyUnreadChat()
@@ -2207,8 +2207,8 @@ void UiModel::Impl::OnKeyUnreadChat()
     }
 
     m_CurrentChat = m_ChatVec.at(m_CurrentChatIndex);
-    OnCurrentChatChanged();
     SetSelectMessageActive(false);
+    OnCurrentChatChanged();
   }
 }
 
@@ -2252,9 +2252,9 @@ bool UiModel::Impl::OnKeyHomeFetchCache()
   if (GetEditMessageActive()) return false;
 
   static const bool homeFetchAll = UiConfig::GetBool("home_fetch_all");
-  if (homeFetchAll)
+  if (homeFetchAll && (m_CurrentChat != s_ChatNone))
   {
-    m_HomeFetchAll = true;
+    m_HomeFetchChat = m_CurrentChat;
     LOG_TRACE("home fetch start");
   }
 
@@ -2276,12 +2276,12 @@ void UiModel::Impl::OnKeyHomeFetchNext()
 
 void UiModel::Impl::HomeFetchNext(const std::string& p_ProfileId, const std::string& p_ChatId, int p_MsgCount)
 {
-  if (!m_HomeFetchAll || !IsCurrentChat(p_ProfileId, p_ChatId)) return;
+  if ((m_HomeFetchChat != m_CurrentChat) || !IsCurrentChat(p_ProfileId, p_ChatId)) return;
 
   if (p_MsgCount == 0)
   {
     LOG_TRACE("home fetch complete");
-    m_HomeFetchAll = false;
+    m_HomeFetchChat = s_ChatNone;
   }
   else if (CurrentHistory().AdvanceHomeFetch(p_MsgCount))
   {
@@ -2991,9 +2991,9 @@ void UiModel::Impl::OpenCreateChat(const std::pair<std::string, std::string>& p_
     m_CurrentChatIndex = 0;
     m_CurrentChat.first = profileId;
     m_CurrentChat.second = userId;
+    SetSelectMessageActive(false);
     SortChats();
     OnCurrentChatChanged();
-    SetSelectMessageActive(false);
   }
   else
   {
@@ -3146,10 +3146,13 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           }
 
           UiChatHistory& history = m_ChatHistories.Get(profileId, chatId);
-          const std::vector<const ChatMessage*> inserted = history.Update(chatMessages, newMessagesNotify->sequence);
+          const bool current = IsCurrentChat(profileId, chatId);
+          const bool selectionActive = current && GetSelectMessageActive();
+          const std::vector<const ChatMessage*> inserted =
+            history.Update(chatMessages, newMessagesNotify->sequence, selectionActive);
           if (!chatMessages.empty())
           {
-            if (IsCurrentChat(profileId, chatId))
+            if (current)
             {
               if (!newMessagesNotify->cached)
               {
@@ -3396,9 +3399,9 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           m_CurrentChatIndex = 0;
           m_CurrentChat.first = profileId;
           m_CurrentChat.second = chatInfo.id;
+          SetSelectMessageActive(false);
           SortChats();
           OnCurrentChatChanged();
-          SetSelectMessageActive(false);
         }
       }
       break;
@@ -3432,9 +3435,9 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             const int nextIndex = UiChatNavigation::ClampIndex(m_ChatVec.size(), m_CurrentChatIndex);
             m_CurrentChat = (nextIndex >= 0) ? m_ChatVec[nextIndex] : s_ChatNone;
             m_CurrentChatIndex = nextIndex;
+            SetSelectMessageActive(false);
             SortChats();
             OnCurrentChatChanged();
-            SetSelectMessageActive(false);
           }
           else
           {
@@ -3519,7 +3522,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
         if ((m_CurrentChat.first == profileId) &&
             ((m_CurrentChat.second == chatId) || (m_CurrentChat.second == newChatId)))
         {
-          m_HomeFetchAll = false;
+          m_HomeFetchChat = s_ChatNone;
           m_CurrentChat.second = newChatId;
           SetSelectMessageActive(false);
         }
@@ -3540,7 +3543,7 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
 
         if ((m_CurrentChat.first == profileId) && (m_CurrentChat.second == chatId))
         {
-          m_HomeFetchAll = false;
+          m_HomeFetchChat = s_ChatNone;
           SetSelectMessageActive(false);
           UpdateHistory();
           RequestMessagesCurrentChat();
@@ -3615,9 +3618,9 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
             const int nextIndex = UiChatNavigation::ClampIndex(m_ChatVec.size(), m_CurrentChatIndex);
             m_CurrentChat = (nextIndex >= 0) ? m_ChatVec[nextIndex] : s_ChatNone;
             m_CurrentChatIndex = nextIndex;
+            SetSelectMessageActive(false);
             SortChats();
             OnCurrentChatChanged();
-            SetSelectMessageActive(false);
           }
         }
         else
@@ -4120,6 +4123,7 @@ void UiModel::Impl::OnCurrentChatChanged()
 {
   UiKeyInput::CancelPastes();
   LOG_TRACE("current chat %s %s", m_CurrentChat.first.c_str(), m_CurrentChat.second.c_str());
+  if (m_HomeFetchChat != m_CurrentChat) m_HomeFetchChat = s_ChatNone;
   SetHistoryInteraction(false);
   UpdateList();
   UpdateStatus();
@@ -4154,9 +4158,11 @@ void UiModel::Impl::RequestMessagesNextChat()
 
 void UiModel::Impl::RequestMessages(const std::string& p_ProfileId, const std::string& p_ChatId)
 {
-  const bool selected = GetSelectMessageActive() && IsCurrentChat(p_ProfileId, p_ChatId);
+  const bool current = IsCurrentChat(p_ProfileId, p_ChatId);
+  const bool selected = current && GetSelectMessageActive();
+  const bool homeFetchAll = current && (m_HomeFetchChat == m_CurrentChat);
   const UiChatHistory::Request request = m_ChatHistories.Get(p_ProfileId, p_ChatId)
-    .RequestOlder(GetHistoryLines(), selected, m_HomeFetchAll);
+    .RequestOlder(GetHistoryLines(), selected, homeFetchAll);
   SendHistoryRequest(p_ProfileId, p_ChatId, request);
 }
 
@@ -5504,17 +5510,9 @@ void UiModel::Impl::OnKeyJumpPinned()
 {
   AnyUserKeyInput();
 
-  const std::string profileId = m_CurrentChat.first;
-  const std::string chatId = m_CurrentChat.second;
-  const UiChatHistory& history = CurrentHistory();
-  const ChatMessage* selected = GetSelectMessageActive() ? history.SelectedMessage() : nullptr;
-
-  std::shared_ptr<FindMessageRequest> findMessageRequest = std::make_shared<FindMessageRequest>();
-  findMessageRequest->chatId = chatId;
-  if (selected) findMessageRequest->fromMsgId = selected->id;
-  findMessageRequest->lastMsgId = history.OldestSequenceId();
+  std::shared_ptr<FindMessageRequest> findMessageRequest = CreateFindMessageRequest();
   findMessageRequest->findPinned = true;
-  SendProtocolRequest(profileId, findMessageRequest);
+  SendProtocolRequest(m_CurrentChat.first, findMessageRequest);
 }
 
 void UiModel::Impl::Find(const std::string& p_FindText)
@@ -5529,17 +5527,21 @@ void UiModel::Impl::Find(const std::string& p_FindText)
 
 void UiModel::Impl::PerformFindNext(const std::string& p_FindText)
 {
-  const std::string profileId = m_CurrentChat.first;
-  const std::string chatId = m_CurrentChat.second;
+  std::shared_ptr<FindMessageRequest> findMessageRequest = CreateFindMessageRequest();
+  findMessageRequest->findText = p_FindText;
+  SendProtocolRequest(m_CurrentChat.first, findMessageRequest);
+}
+
+std::shared_ptr<FindMessageRequest> UiModel::Impl::CreateFindMessageRequest()
+{
   const UiChatHistory& history = CurrentHistory();
   const ChatMessage* selected = GetSelectMessageActive() ? history.SelectedMessage() : nullptr;
 
   std::shared_ptr<FindMessageRequest> findMessageRequest = std::make_shared<FindMessageRequest>();
-  findMessageRequest->chatId = chatId;
+  findMessageRequest->chatId = m_CurrentChat.second;
   if (selected) findMessageRequest->fromMsgId = selected->id;
   findMessageRequest->lastMsgId = history.OldestSequenceId();
-  findMessageRequest->findText = p_FindText;
-  SendProtocolRequest(profileId, findMessageRequest);
+  return findMessageRequest;
 }
 
 void UiModel::Impl::ForwardMessage(const std::pair<std::string, std::string>& p_Chat)
@@ -5575,6 +5577,7 @@ void UiModel::Impl::PerformForwardMessage(const std::pair<std::string, std::stri
 
   if (found)
   {
+    SetSelectMessageActive(false);
     // fetch recipient messages before send, to avoid fetching outgoing message with temporary id
     OnCurrentChatChanged();
   }
@@ -5594,9 +5597,8 @@ void UiModel::Impl::PerformForwardMessage(const std::pair<std::string, std::stri
 
   SendProtocolRequest(p_Chat.first, sendMessageRequest);
 
-  // reset message offset and selection mode
-  m_ChatHistories.Get(profileId, chatId).GoToNewest();
-  SetSelectMessageActive(false);
+  // Return the source viewport to the live edge while preserving its page returns.
+  m_ChatHistories.Get(profileId, chatId).ResetViewport();
 }
 
 bool UiModel::Impl::IsChatForceHidden(const std::string& p_ChatId)
@@ -5622,6 +5624,7 @@ bool UiModel::Impl::IsChatForceMuted(const std::string& p_ChatId)
 void UiModel::Impl::GotoChat(const std::pair<std::string, std::string>& p_Chat)
 {
   // switch current chat
+  const bool reanchorSelection = (m_CurrentChat != p_Chat) && GetSelectMessageActive();
   bool found = false;
   for (size_t i = 0; i < m_ChatVec.size(); ++i)
   {
@@ -5636,6 +5639,7 @@ void UiModel::Impl::GotoChat(const std::pair<std::string, std::string>& p_Chat)
 
   if (found)
   {
+    if (reanchorSelection) CurrentHistory().SelectViewport();
     OnCurrentChatChanged();
   }
   else
@@ -5806,7 +5810,8 @@ bool UiModel::Impl::DescribeImage()
     localMsg.isOutgoing = false;
     localMsg.isRead = true;
 
-    m_ChatHistories.Get(profileId, chatId).Update({ localMsg }, false, UiChatHistory::ViewportAnchor::KeepMessage);
+    m_ChatHistories.Get(profileId, chatId).Update({ localMsg }, false, GetSelectMessageActive(),
+                                                UiChatHistory::ViewportAnchor::KeepMessage);
     UpdateHistory();
   }
 

@@ -48,7 +48,7 @@ static void TestUpdatesKeepAnchorAndSelectionByIdentity()
   history.SelectViewport();
   history.SelectOlder(1);
   history.SelectOlder(2);
-  history.Update({ Message("incoming", 8), Message("newest", 0), Message("oldest", 3) }, true);
+  history.Update({ Message("incoming", 8), Message("newest", 0), Message("oldest", 3) }, true, true);
 
   unittest::ExpectEqual(std::string, history.VisibleMessage(0, true).message->id, "anchor");
   unittest::ExpectEqual(std::string, history.SelectedMessage()->id, "oldest");
@@ -63,6 +63,26 @@ static void TestUpdatesKeepAnchorAndSelectionByIdentity()
   unittest::ExpectTrue(history.VisibleMessage(4, false).message == nullptr);
 }
 
+static void TestSelectionMovesViewportOneMessageAfterResizeOrReorder()
+{
+  UiChatHistory history;
+  history.Update({ Message("a", 5), Message("b", 4), Message("c", 3), Message("d", 2),
+                   Message("e", 1) }, true);
+  history.SelectViewport();
+  history.SelectOlder(5);
+  history.SelectOlder(5);
+  history.SelectOlder(5);
+  history.SelectOlder(1);
+  unittest::ExpectEqual(std::string, history.VisibleMessage(0, true).message->id, "b");
+  unittest::ExpectEqual(std::string, history.SelectedMessage()->id, "e");
+
+  history.PageOlder(2);
+  history.Update({ Message("e", 6) }, true, true);
+  history.SelectOlder(1);
+  unittest::ExpectEqual(std::string, history.VisibleMessage(0, true).message->id, "d");
+  unittest::ExpectEqual(std::string, history.SelectedMessage()->id, "a");
+}
+
 static void TestLiveViewportFollowsNewMessagesWhileSelectionStaysOnItsMessage()
 {
   UiChatHistory history;
@@ -72,7 +92,7 @@ static void TestLiveViewportFollowsNewMessagesWhileSelectionStaysOnItsMessage()
   const std::vector<ChatMessage> batch = {
     Message("received", 2), Message("selected", 1), Message("received", 3)
   };
-  const auto inserted = history.Update(batch, true);
+  const auto inserted = history.Update(batch, true, true);
   unittest::ExpectEqual(size_t, inserted.size(), 1);
   unittest::ExpectEqual(std::string, inserted.front()->id, "received");
   unittest::ExpectEqual(int64_t, inserted.front()->timeSent, 2);
@@ -87,7 +107,7 @@ static void TestLocalMessageKeepsViewportAtNewestMessage()
   UiChatHistory history;
   history.Update({ Message("image", 1) }, true);
   history.SelectViewport();
-  history.Update({ Message("description", 2) }, false, UiChatHistory::ViewportAnchor::KeepMessage);
+  history.Update({ Message("description", 2) }, false, true, UiChatHistory::ViewportAnchor::KeepMessage);
   unittest::ExpectEqual(std::string, history.VisibleMessage(0, true).message->id, "image");
   unittest::ExpectTrue(history.VisibleMessage(0, true).selected);
   unittest::ExpectEqual(std::string, history.NewestMessage()->id, "description");
@@ -126,6 +146,20 @@ static void TestPagesReturnToPreviousViewports()
   unittest::ExpectEqual(std::string, history.VisibleMessage(0, false).message->id, "a");
 }
 
+static void TestForwardingResetsViewportAndKeepsPageReturns()
+{
+  UiChatHistory history;
+  history.Update({ Message("a", 3), Message("b", 2), Message("c", 1) }, true);
+  unittest::ExpectTrue(history.PageOlder(1));
+  unittest::ExpectTrue(history.PageOlder(1));
+
+  history.ResetViewport();
+  unittest::ExpectEqual(std::string, history.VisibleMessage(0, false).message->id, "a");
+  unittest::ExpectTrue(history.PageNewer());
+  unittest::ExpectTrue(history.PageNewer());
+  unittest::ExpectFalse(history.PageNewer());
+}
+
 static void TestRequestsFollowLoadedSequenceAndResetIndependently()
 {
   UiChatHistories histories;
@@ -142,6 +176,7 @@ static void TestRequestsFollowLoadedSequenceAndResetIndependently()
   unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
   history.SelectViewport();
   history.SelectOlder(2);
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
   const auto more = history.RequestOlder(3, true, false);
   unittest::ExpectEqual(std::string, more.fromId, "edge");
   unittest::ExpectEqual(int, more.limit, 1);
@@ -196,13 +231,52 @@ static void TestDeletionAdjustsSelectionAndClampsEmptyHistory()
   unittest::ExpectFalse(history.PageNewer());
 }
 
+static void TestDeletingSequenceBoundaryRetriesFromRemainingHistory()
+{
+  UiChatHistory history;
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 4);
+  history.Delete("not-loaded");
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
+
+  history.Update({ Message("a", 5), Message("b", 4) }, true);
+  unittest::ExpectEqual(std::string, history.RequestOlder(3, false, false).fromId, "b");
+  history.Update({ Message("c", 3) }, true);
+  unittest::ExpectEqual(std::string, history.RequestOlder(3, false, false).fromId, "c");
+  history.Update({ Message("lookup-only", 2) }, false);
+
+  history.Delete("c");
+  unittest::ExpectEqual(std::string, history.OldestSequenceId(), "b");
+  const auto retry = history.RequestOlder(3, false, false);
+  unittest::ExpectEqual(std::string, retry.fromId, "b");
+  unittest::ExpectEqual(int, retry.limit, 2);
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
+
+  history.Delete("b");
+  const auto remaining = history.RequestOlder(3, false, false);
+  unittest::ExpectEqual(std::string, remaining.fromId, "a");
+  unittest::ExpectEqual(int, remaining.limit, 3);
+
+  history.Delete("lookup-only");
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
+  history.Delete("a");
+  unittest::ExpectTrue(history.Empty());
+  unittest::ExpectTrue(history.OldestSequenceId().empty());
+  const auto reload = history.RequestOlder(3, false, false);
+  unittest::ExpectTrue(reload.fromId.empty());
+  unittest::ExpectEqual(int, reload.limit, 4);
+  unittest::ExpectEqual(int, history.RequestOlder(3, false, false).limit, 0);
+}
+
 int main()
 {
   TestSelectionMovesWithinViewportAndThenScrolls();
+  TestSelectionMovesViewportOneMessageAfterResizeOrReorder();
   TestUpdatesKeepAnchorAndSelectionByIdentity();
   TestLiveViewportFollowsNewMessagesWhileSelectionStaysOnItsMessage();
   TestLocalMessageKeepsViewportAtNewestMessage();
   TestPagesReturnToPreviousViewports();
+  TestForwardingResetsViewportAndKeepsPageReturns();
   TestRequestsFollowLoadedSequenceAndResetIndependently();
   TestDeletionAdjustsSelectionAndClampsEmptyHistory();
+  TestDeletingSequenceBoundaryRetriesFromRemainingHistory();
 }
