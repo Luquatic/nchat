@@ -58,7 +58,7 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 )
 
-var whatsmeowDate int = 20261116
+var whatsmeowDate int = 20261202
 
 type JSONMessage []json.RawMessage
 type JSONMessageType string
@@ -794,6 +794,20 @@ func GetUserId(client *whatsmeow.Client, chatJid *types.JID, userJid *types.JID)
 	return StrFromJid(*userJid)
 }
 
+// Subscribe user presence
+func SubscribeUserPresence(client *whatsmeow.Client, userJid types.JID) error {
+	// whatsapp ignores presence subscriptions addressed to a phone number based jid,
+	// so address the lid when known. presence updates arrive from the lid either way.
+	ctx := context.TODO()
+	if userJid.Server == types.DefaultUserServer {
+		if lidJid, err := client.Store.LIDs.GetLIDForPN(ctx, userJid); err == nil && !lidJid.IsEmpty() {
+			userJid = lidJid.ToNonAD()
+		}
+	}
+
+	return client.SubscribePresence(ctx, userJid)
+}
+
 // Check if read
 func IsRead(isSyncRead bool, isSelfChat bool, fromMe bool, timeSent time.Time, timeRead time.Time) bool {
 	// consider message read:
@@ -1128,6 +1142,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	case *events.NewsletterJoin:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		AddNewsletterContact(handler.connId, &evt.NewsletterMetadata, NotifyDirect)
+		UpdateNewsletterMute(handler.connId, &evt.NewsletterMetadata)
 
 	case *events.OfflineSyncCompleted:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -1188,9 +1203,8 @@ func (handler *WmEventHandler) HandleConnected() {
 	jids := GetSubscribed(handler.connId)
 	if len(jids) > 0 {
 		LOG_TRACE(fmt.Sprintf("resubscribe presence of %d users", len(jids)))
-		ctx := context.TODO()
 		for _, jid := range jids {
-			err := client.SubscribePresence(ctx, jid)
+			err := SubscribeUserPresence(client, jid)
 			if err != nil {
 				LOG_WARNING(fmt.Sprintf("resubscribe presence error %#v", err))
 			}
@@ -1712,6 +1726,17 @@ func AddNewsletterContact(connId int, newsletter *types.NewsletterMetadata, noti
 	AddContactName(connId, newsletterId, newsletterName)
 }
 
+func UpdateNewsletterMute(connId int, newsletter *types.NewsletterMetadata) {
+	if newsletter.ViewerMeta == nil {
+		return
+	}
+
+	newsletterId := StrFromJid(newsletter.ID)
+	isMuted := (newsletter.ViewerMeta.Mute == types.NewsletterMuteOn)
+	LOG_TRACE(fmt.Sprintf("Call CWmUpdateMuteNotify %s %s", newsletterId, strconv.FormatBool(isMuted)))
+	CWmUpdateMuteNotify(connId, newsletterId, BoolToInt(isMuted))
+}
+
 func GetContacts(connId int) {
 	LOG_TRACE(fmt.Sprintf("GetContacts"))
 	CWmSetStatus(connId, FlagFetching)
@@ -1972,6 +1997,7 @@ func GetContacts(connId int) {
 			}
 
 			AddNewsletterContact(connId, newsletter, notify)
+			UpdateNewsletterMute(connId, newsletter)
 		}
 	}
 
@@ -3921,8 +3947,7 @@ func WmGetStatus(connId int, userId string) int {
 
 	// subscribe user presence, and remember it for resubscribe after reconnect
 	AddSubscribed(connId, userJid)
-	ctx := context.TODO()
-	err := client.SubscribePresence(ctx, userJid)
+	err := SubscribeUserPresence(client, userJid)
 
 	// log any error
 	if err != nil {
