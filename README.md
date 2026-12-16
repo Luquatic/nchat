@@ -985,6 +985,8 @@ grouped characters.
 
 The divider uses the read-row foreground until the list or filter takes focus,
 when it uses the theme's configured divider foreground (gray and green by default).
+For an existing theme that leaves both colors unset, set `list_color_fg=gray`
+and `listborder_color_fg=green` in `color.conf` for the default contrast.
 
 If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
 `focus_chat_list` in `key.conf`. If you previously used a custom `goto_chat`
@@ -993,8 +995,9 @@ legacy picker when `vim_mode=0`.
 
 The old default `Ctrl-L` list toggle moves to `Alt-L` automatically. Existing
 bindings take precedence over conflicting new defaults. A custom `toggle_list`
-binding also takes precedence over a conflicting focus shortcut. Rebind the
-unavailable action in `key.conf` to use both.
+binding also takes precedence over a conflicting focus shortcut. Chat list
+navigation and filter keys retain their actions when `focus_composer` is
+remapped. Rebind the unavailable action in `key.conf` to use both.
 
 ~/.config/nchat/key.conf
 ------------------------

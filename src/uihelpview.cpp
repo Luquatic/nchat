@@ -186,38 +186,39 @@ void UiHelpView::Draw()
     return helpItems;
   }();
 
-  static const std::vector<std::wstring> chatListOpenHelpItems = []()
+  static const auto chatListOpenHelpItems = [](bool p_Editing)
   {
     std::vector<std::wstring> helpItems;
-    AppendHelpItem("focus_composer", "Open/Back", helpItems);
-    AppendHelpItem("ok", "Open", helpItems);
+    AppendHelpItem("focus_composer", p_Editing ? "BackToEdit" : "Open/Back", helpItems);
+    AppendHelpItem("ok", p_Editing ? "BackToEdit" : "Open", helpItems);
     return helpItems;
-  }();
+  };
 
-  static std::vector<std::wstring> chatNavigationHelpItems = []()
+  static const auto chatNavigationHelpItems = [](bool p_Editing)
   {
     std::vector<std::wstring> helpItems = { L"j/k Navigate", L"/ Filter" };
-    helpItems.insert(helpItems.end(), chatListOpenHelpItems.begin(), chatListOpenHelpItems.end());
+    const std::vector<std::wstring> openHelpItems = chatListOpenHelpItems(p_Editing);
+    helpItems.insert(helpItems.end(), openHelpItems.begin(), openHelpItems.end());
     helpItems.push_back(L"Esc/q Back");
     AppendHelpItem("toggle_list", "TgList", helpItems);
     return helpItems;
-  }();
+  };
 
-  static std::vector<std::wstring> chatFilterHelpItems = []()
+  static const auto chatFilterHelpItems = [](bool p_Editing)
   {
-    std::vector<std::wstring> helpItems = chatListOpenHelpItems;
+    std::vector<std::wstring> helpItems = chatListOpenHelpItems(p_Editing);
     std::vector<std::string> navigationKeys = { GetKeyDisplay("up"), GetKeyDisplay("down") };
     navigationKeys.erase(std::remove(navigationKeys.begin(), navigationKeys.end(), ""),
                          navigationKeys.end());
     const std::string configuredKeys = StrUtil::Join(navigationKeys, "/");
     const std::string fixedHelp = "Ctrl-n/p Navigate";
     helpItems.push_back(StrUtil::ToWString(configuredKeys.empty() ? fixedHelp :
-                                         configuredKeys + " or " + fixedHelp));
+                                           configuredKeys + " or " + fixedHelp));
     helpItems.push_back(L"Esc List");
     helpItems.push_back(L"Ctrl-x Clear");
     AppendHelpItem("toggle_list", "TgList", helpItems);
     return helpItems;
-  }();
+  };
 
   static std::vector<std::wstring> legacySelectHelpItems = []()
   {
@@ -340,6 +341,8 @@ void UiHelpView::Draw()
   static std::vector<std::wstring> vimVisualDefaultHelpViews;
   static std::vector<std::wstring> chatNavigationHelpViews;
   static std::vector<std::wstring> chatFilterHelpViews;
+  static std::vector<std::wstring> editChatNavigationHelpViews;
+  static std::vector<std::wstring> editChatFilterHelpViews;
 
   static int prevMaxW = 0;
   const int maxW = m_W - 2 - (int)vimBadge.size();
@@ -360,8 +363,10 @@ void UiHelpView::Draw()
     vimInsertDefaultHelpViews = GetHelpViews(maxW, vimInsertDefaultHelpItems, otherHelpItem);
     vimVisualSelectHelpViews = GetHelpViews(maxW, vimVisualSelectHelpItems, otherHelpItem);
     vimVisualDefaultHelpViews = GetHelpViews(maxW, vimVisualDefaultHelpItems, otherHelpItem);
-    chatNavigationHelpViews = GetHelpViews(maxW, chatNavigationHelpItems, otherHelpItem);
-    chatFilterHelpViews = GetHelpViews(maxW, chatFilterHelpItems, otherHelpItem);
+    chatNavigationHelpViews = GetHelpViews(maxW, chatNavigationHelpItems(false), otherHelpItem);
+    chatFilterHelpViews = GetHelpViews(maxW, chatFilterHelpItems(false), otherHelpItem);
+    editChatNavigationHelpViews = GetHelpViews(maxW, chatNavigationHelpItems(true), otherHelpItem);
+    editChatFilterHelpViews = GetHelpViews(maxW, chatFilterHelpItems(true), otherHelpItem);
   }
 
   static int colorPair = UiColorConfig::GetColorPair("help_color");
@@ -386,8 +391,11 @@ void UiHelpView::Draw()
   }
   else if (m_Model->GetChatNavigationFocusedLocked())
   {
-    const std::vector<std::wstring>& helpViews = m_Model->GetChatNavigationFilteringLocked() ?
-      chatFilterHelpViews : chatNavigationHelpViews;
+    const bool filtering = m_Model->GetChatNavigationFilteringLocked();
+    const bool editing = m_Model->GetEditMessageActiveLocked();
+    const std::vector<std::wstring>& helpViews = editing
+      ? (filtering ? editChatFilterHelpViews : editChatNavigationHelpViews)
+      : (filtering ? chatFilterHelpViews : chatNavigationHelpViews);
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   }
   else if (m_Model->GetEditMessageActiveLocked())

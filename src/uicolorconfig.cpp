@@ -116,11 +116,6 @@ void UiColorConfig::Init()
 
   const std::string configPath(FileUtil::GetApplicationDir() + std::string("/color.conf"));
   m_Config = Config(configPath, defaultConfig);
-  if (m_Config.Get("list_color_fg").empty() && m_Config.Get("listborder_color_fg").empty())
-  {
-    m_Config.Set("list_color_fg", defaultConfig.at("list_color_fg"));
-    m_Config.Set("listborder_color_fg", defaultConfig.at("listborder_color_fg"));
-  }
 
   if (has_colors())
   {
@@ -162,13 +157,13 @@ int UiColorConfig::GetListBorderColorPair(bool p_Focused)
   if (p_Focused) return GetColorPair("listborder_color");
 
   static const int unfocusedPair = InitColorPair("unfocused list border",
-                                                m_Config.Get("list_color_fg"),
-                                                m_Config.Get("listborder_color_bg"));
+                                                 m_Config.Get("list_color_fg"),
+                                                 m_Config.Get("listborder_color_bg"));
   return unfocusedPair;
 }
 
 int UiColorConfig::InitColorPair(const std::string& p_Name, const std::string& p_FgConfig,
-                                const std::string& p_BgConfig)
+                                 const std::string& p_BgConfig)
 {
   const int id = ++colorPairId;
   const int fg = GetColorId(p_FgConfig);

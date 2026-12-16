@@ -23,7 +23,7 @@ Config UiKeyConfig::m_Config;
 std::map<std::string, int> UiKeyConfig::m_KeyCodes;
 static std::set<std::string> unavailablePaneBindings;
 
-void UiKeyConfig::InitKeyCodes(bool p_MapKeys)
+void UiKeyConfig::InitKeyCodes()
 {
   int keyCodeTab = 9;
   int keyCodeSpace = 32;
@@ -61,7 +61,7 @@ void UiKeyConfig::InitKeyCodes(bool p_MapKeys)
     { "KEY_CTRLU", 21 },
     { "KEY_CTRLV", 22 },
     { "KEY_CTRLW", 23 },
-    { "KEY_CTRLX", 24 },
+    { "KEY_CTRLX", ChatFilterClearKey },
     { "KEY_CTRLY", 25 },
     { "KEY_CTRLZ", 26 },
     { "KEY_CTRL[", 27 },
@@ -175,16 +175,6 @@ void UiKeyConfig::InitKeyCodes(bool p_MapKeys)
     { "KEY_FOCUS_IN", GetVirtualKeyCodeFromOct("\\033\\133\\111") }, // 033[I
     { "KEY_FOCUS_OUT", GetVirtualKeyCodeFromOct("\\033\\133\\117") }, // 033[O
   });
-
-  if (p_MapKeys)
-  {
-    std::map<std::string, std::string> keyMaps = m_Config.GetMap();
-    for (auto& keyMap : keyMaps)
-    {
-      wint_t keyCode = UiKeyConfig::GetKey(keyMap.first);
-      LOG_TRACE("cfg '%s' to use code 0x%x", keyMap.first.c_str(), keyCode);
-    }
-  }
 }
 
 void UiKeyConfig::Init(bool p_MapKeys)
@@ -305,34 +295,50 @@ void UiKeyConfig::Init(bool p_MapKeys)
   }
 
   DetectConflicts();
-  InitKeyCodes(p_MapKeys);
+  InitKeyCodes();
+  unavailablePaneBindings.clear();
   if (p_MapKeys) ResolvePaneBindings(defaultConfig);
 }
 
 void UiKeyConfig::ResolvePaneBindings(const std::map<std::string, std::string>& p_Defaults)
 {
   static const std::set<std::string> paneBindings = { "focus_chat_list", "focus_composer", "toggle_list" };
-  unavailablePaneBindings.clear();
-
-  // Keep existing actions on keys newly claimed by pane defaults.
   std::set<int> existingKeys;
   for (const auto& binding : m_Config.GetMap())
   {
-    if (paneBindings.count(binding.first)) continue;
-    for (const std::string& keyName : SplitKeyList(binding.second))
+    const bool customToggle = (binding.first == "toggle_list") &&
+      (binding.second != p_Defaults.at(binding.first));
+    if (paneBindings.count(binding.first) && !customToggle) continue;
+
+    // Register the whole legacy binding first so all its aliases share one code.
+    const int key = GetKeyCode(binding.second);
+    LOG_TRACE("cfg '%s' to use code 0x%x", binding.first.c_str(), key);
+    existingKeys.insert(key);
+    const std::vector<std::string> keyNames = SplitKeyList(binding.second);
+    for (const std::string& keyName : keyNames)
     {
-      existingKeys.insert(GetKeyCode(keyName));
+      if ((keyNames.size() > 1) && (std::count(keyName.begin(), keyName.end(), '\\') >= 2))
+      {
+        existingKeys.insert(GetKeyCode(keyName));
+      }
     }
   }
 
+  const std::set<int> listKeys = { 27, 'q', 'g', 'G', '/', 'j', 'k', ChatFilterClearKey,
+                                   GetKey("ok"), GetKey("up"), GetKey("down"), GetKey("backspace"),
+                                   GetKey("backspace_alt"), GetKeyCode("KEY_CTRLN"), GetKeyCode("KEY_CTRLP") };
   for (const std::string& action : paneBindings)
   {
     const std::string binding = m_Config.Get(action);
-    if ((binding == p_Defaults.at(action)) && existingKeys.count(GetKeyCode(binding)))
+    const int key = GetKeyCode(binding);
+    if (key == -1) continue;
+    if (((binding == p_Defaults.at(action)) && existingKeys.count(key)) ||
+        ((action == "focus_composer") && listKeys.count(key)))
     {
-      LOG_WARNING("default binding for '%s' conflicts with an existing action", action.c_str());
+      LOG_WARNING("binding for '%s' conflicts with an existing action", action.c_str());
       unavailablePaneBindings.insert(action);
     }
+    LOG_TRACE("cfg '%s' to use code 0x%x", action.c_str(), GetKey(action));
   }
 
   const int toggleKey = GetKey("toggle_list");

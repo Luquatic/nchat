@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,8 @@
 class UiKeyConfig
 {
 public:
+  static constexpr int ChatFilterClearKey = 24; // Ctrl-X
+
   static void Init(bool p_MapKeys);
   static void Cleanup();
   static std::string GetStr(const std::string& p_Param);
@@ -28,7 +31,7 @@ public:
   static std::map<std::string, std::string> GetMap();
 
 private:
-  static void InitKeyCodes(bool p_MapKeys);
+  static void InitKeyCodes();
   static int GetOffsettedKeyCode(int p_KeyCode);
   static int GetVirtualKeyCodeFromOct(const std::string& p_KeyOct, int p_KeyCode = -1);
   static int ReserveVirtualKeyCode();

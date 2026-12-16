@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cwctype>
 #include <fstream>
+#include <utility>
 
 #include <ncurses.h>
 #include <sys/ioctl.h>
@@ -1009,7 +1010,6 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
   static const wint_t keyBackspaceAlt = UiKeyConfig::GetKey("backspace_alt");
   static const wint_t keyCtrlN = UiKeyConfig::GetKeyCode("KEY_CTRLN");
   static const wint_t keyCtrlP = UiKeyConfig::GetKeyCode("KEY_CTRLP");
-  static const wint_t keyCtrlX = UiKeyConfig::GetKeyCode("KEY_CTRLX");
 
   AnyUserKeyInput();
   const std::vector<UiChatListItem> items = GetChatListItems();
@@ -1026,7 +1026,10 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
   }
   else if (p_Key == keyOk)
   {
-    if (m_ChatNavigation.HasCandidate()) OpenChatNavigationCandidate(true /*p_RefreshCurrentChat*/);
+    if (m_ChatNavigation.HasCandidate() || GetEditMessageActive())
+    {
+      OpenChatNavigationCandidate(true /*p_RefreshCurrentChat*/);
+    }
     else m_ChatNavigationPendingG = false;
     return;
   }
@@ -1051,7 +1054,7 @@ void UiModel::Impl::ChatNavigationKeyHandler(wint_t p_Key)
   {
     m_ChatNavigation.BeginFilter();
   }
-  else if (p_Key == keyCtrlX)
+  else if (p_Key == UiKeyConfig::ChatFilterClearKey)
   {
     m_ChatNavigation.ClearFilter(items, m_CurrentChat.first, m_CurrentChat.second);
   }
@@ -1949,10 +1952,17 @@ void UiModel::Impl::VimNormalKey(wint_t p_Key)
       }
     case L'v':
     case L'V':
-      m_VimVisual = !m_VimVisual;
-      m_VimVisualLinewise = m_VimVisual && (p_Key == L'V');
-      m_VimVisualAnchor = entryPos;
-      m_VimVisualChat = m_CurrentChat;
+      if (m_VimVisual)
+      {
+        ClearVimVisualSelection();
+      }
+      else
+      {
+        m_VimVisual = true;
+        m_VimVisualLinewise = (p_Key == L'V');
+        m_VimVisualAnchor = entryPos;
+        m_VimVisualChat = m_CurrentChat;
+      }
       m_View->SetStatusDirty(true);
       UpdateHelp();
       UpdateEntry();
