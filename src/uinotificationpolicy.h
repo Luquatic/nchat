@@ -1,7 +1,11 @@
 // uinotificationpolicy.h - Desktop and bell decisions for incoming activity
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "protocol.h"
 
@@ -9,6 +13,13 @@ namespace UiNotificationPolicy
 {
   struct Context
   {
+    Context(std::function<std::string(const std::string&)> p_ContactName,
+            std::function<std::string()> p_ProfileSuffix)
+      : contactName(std::move(p_ContactName))
+      , profileSuffix(std::move(p_ProfileSuffix))
+    {
+    }
+
     const ChatInfo* chat = nullptr; // Includes the unread state before this event.
     const int64_t* connectTime = nullptr;
     bool terminalActive = false;
@@ -21,8 +32,8 @@ namespace UiNotificationPolicy
     bool bellActive = false;
     bool mutedNotifyUnread = false;
     bool notifyEveryUnread = false;
-    std::function<std::string(const std::string&)> contactName;
-    std::function<std::string()> profileSuffix;
+    const std::function<std::string(const std::string&)> contactName;
+    const std::function<std::string()> profileSuffix;
   };
 
   struct Effects

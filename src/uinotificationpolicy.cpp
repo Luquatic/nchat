@@ -1,6 +1,11 @@
 // uinotificationpolicy.cpp
 #include "uinotificationpolicy.h"
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "protocol.h"
 #include "uireactionpreview.h"
 
 namespace
@@ -8,7 +13,7 @@ namespace
   using UiNotificationPolicy::Context;
   using UiNotificationPolicy::Effects;
 
-  bool CanNotify(const Context& p_Context)
+  bool IsChatEligibleForNotification(const Context& p_Context)
   {
     return p_Context.chat && !p_Context.chat->isArchived &&
            (!p_Context.chat->isMuted || p_Context.mutedNotifyUnread);
@@ -19,7 +24,7 @@ namespace
     return p_Context.connectTime && (p_Time > *p_Context.connectTime);
   }
 
-  bool DesktopEnabled(const Context& p_Context)
+  bool ShouldNotifyDesktop(const Context& p_Context)
   {
     if (!p_Context.desktopEnabled) return false;
     if (!p_Context.terminalActive) return p_Context.desktopInactive;
@@ -41,7 +46,7 @@ UiNotificationPolicy::Effects UiNotificationPolicy::Evaluate(
   const Context& p_Context, const NewMessagesNotify& p_Batch,
   const std::vector<const ChatMessage*>& p_Inserted)
 {
-  if (!p_Batch.success || p_Batch.cached || !CanNotify(p_Context)) return {};
+  if (!p_Batch.success || p_Batch.cached || !IsChatEligibleForNotification(p_Context)) return {};
   if (p_Context.chat->isUnread && !p_Context.notifyEveryUnread) return {};
 
   const ChatMessage* candidate = nullptr;
@@ -54,7 +59,7 @@ UiNotificationPolicy::Effects UiNotificationPolicy::Evaluate(
 
   Effects effects;
   effects.bell = p_Context.terminalActive ? p_Context.bellActive : p_Context.bellInactive;
-  if (DesktopEnabled(p_Context))
+  if (ShouldNotifyDesktop(p_Context))
   {
     const auto& body = candidate->notificationBody.empty() ? candidate->text : candidate->notificationBody;
     SetDesktop(effects, p_Context, p_Batch.chatId, candidate->senderId, body);
@@ -67,7 +72,7 @@ UiNotificationPolicy::Effects UiNotificationPolicy::Evaluate(
   const ChatMessage* p_InMemoryTarget)
 {
   if ((p_Reaction.liveReactionTime == 0) || !IsAfterConnect(p_Context, p_Reaction.liveReactionTime) ||
-      !CanNotify(p_Context) || !DesktopEnabled(p_Context)) return {};
+      !IsChatEligibleForNotification(p_Context) || !ShouldNotifyDesktop(p_Context)) return {};
 
   const auto& senders = p_Reaction.reactions.senderEmojis;
   if (senders.size() != 1) return {};

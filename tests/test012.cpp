@@ -1,11 +1,20 @@
 // test012.cpp - Message and reaction notification policy
 #include "uinotificationpolicy.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "protocol.h"
 #include "unittest.h"
 
 namespace
 {
-  using namespace UiNotificationPolicy;
-  using namespace unittest;
+  using UiNotificationPolicy::Context;
+  using UiNotificationPolicy::Effects;
+  using UiNotificationPolicy::Evaluate;
+  using unittest::ExpectEqualFun;
+  using unittest::ExpectTrueFun;
 
   struct NotificationContext
   {
@@ -13,18 +22,15 @@ namespace
     int64_t connected = 100;
     Context context;
 
-    NotificationContext()
+    explicit NotificationContext(const std::string& p_ProfileSuffix = "")
+      : context([](const std::string& p_Id) { return (p_Id == "alice") ? "Alice" : "Weekend"; },
+                [p_ProfileSuffix] { return p_ProfileSuffix; })
     {
       context.chat = &chat;
       context.connectTime = &connected;
       context.desktopEnabled = true;
       context.desktopInactive = true;
       context.bellInactive = true;
-      context.contactName = [](const std::string& p_Id)
-      {
-        return (p_Id == "alice") ? "Alice" : "Weekend";
-      };
-      context.profileSuffix = [] { return ""; };
     }
   };
 
@@ -82,8 +88,7 @@ namespace
 
   void TestBatchPreview()
   {
-    NotificationContext state;
-    state.context.profileSuffix = [] { return " @ Work"; };
+    NotificationContext state(" @ Work");
     auto batch = MessageBatch();
     batch.chatId = "group";
     batch.chatMessages = {
@@ -178,9 +183,8 @@ namespace
 
   void TestReactionTargetAndDelivery()
   {
-    NotificationContext state;
+    NotificationContext state(" @ Work");
     state.chat.isUnread = true;
-    state.context.profileSuffix = [] { return " @ Work"; };
     auto reaction = LiveReaction();
     ChatMessage target;
     target.text = "Coffee";

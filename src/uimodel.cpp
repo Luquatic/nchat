@@ -3679,13 +3679,16 @@ void UiModel::Impl::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMess
           std::static_pointer_cast<NewMessageReactionsNotify>(p_ServiceMessage);
         const auto& chatId = newMessageReactionsNotify->chatId;
         const auto& msgId = newMessageReactionsNotify->msgId;
-        auto& profileMessages = m_Messages[profileId];
-        const auto chat = profileMessages.find(chatId);
+        const auto profile = m_Messages.find(profileId);
         ChatMessage* target = nullptr;
-        if (chat != profileMessages.end())
+        if (profile != m_Messages.end())
         {
-          const auto message = chat->second.find(msgId);
-          if (message != chat->second.end()) target = &message->second;
+          const auto chat = profile->second.find(chatId);
+          if (chat != profile->second.end())
+          {
+            const auto message = chat->second.find(msgId);
+            if (message != chat->second.end()) target = &message->second;
+          }
         }
         ApplyNotification(UiNotificationPolicy::Evaluate(GetNotificationContext(profileId, chatId),
                                                          *newMessageReactionsNotify, target));
@@ -4297,12 +4300,16 @@ void UiModel::Impl::UpdateChatInfoLastMessageTime(const std::string& p_ProfileId
 UiNotificationPolicy::Context UiModel::Impl::GetNotificationContext(const std::string& p_ProfileId,
                                                                    const std::string& p_ChatId)
 {
-  const auto& chats = m_ChatInfos[p_ProfileId];
-  const auto chat = chats.find(p_ChatId);
+  UiNotificationPolicy::Context context(
+    [this, p_ProfileId](const std::string& p_Id) { return GetContactName(p_ProfileId, p_Id); },
+    [this, p_ProfileId]() { return GetProfileSuffix(p_ProfileId); });
+  const auto profile = m_ChatInfos.find(p_ProfileId);
+  if (profile != m_ChatInfos.end())
+  {
+    const auto chat = profile->second.find(p_ChatId);
+    if (chat != profile->second.end()) context.chat = &chat->second;
+  }
   const auto connected = m_ConnectTime.find(p_ProfileId);
-
-  UiNotificationPolicy::Context context;
-  context.chat = (chat != chats.end()) ? &chat->second : nullptr;
   context.connectTime = (connected != m_ConnectTime.end()) ? &connected->second : nullptr;
   context.terminalActive = m_TerminalActive;
   context.currentChat = IsCurrentChat(p_ProfileId, p_ChatId);
@@ -4314,11 +4321,6 @@ UiNotificationPolicy::Context UiModel::Impl::GetNotificationContext(const std::s
   context.bellActive = UiConfig::GetBool("terminal_bell_active");
   context.mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
   context.notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
-  context.contactName = [this, p_ProfileId](const std::string& p_Id)
-  {
-    return GetContactName(p_ProfileId, p_Id);
-  };
-  context.profileSuffix = [this, p_ProfileId]() { return GetProfileSuffix(p_ProfileId); };
   return context;
 }
 
