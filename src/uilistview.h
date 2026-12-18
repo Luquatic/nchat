@@ -17,9 +17,11 @@ public:
   virtual ~UiListView();
 
   virtual void Draw();
+  int GetCandidateScreenRow() const { return m_CandidateScreenRow; }
 
 private:
   WINDOW *m_PaddedWin = nullptr;
   int m_PaddedH = 0;
   int m_PaddedW = 0;
+  int m_CandidateScreenRow = -1;
 };

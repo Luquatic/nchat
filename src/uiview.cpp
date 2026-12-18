@@ -114,18 +114,18 @@ void UiView::Init() {
   }
 }
 
-void UiView::Draw() {
+void UiView::Draw(bool p_Present) {
   m_UiTopView->Draw();
   m_UiHelpView->Draw();
   m_UiStatusView->Draw();
   m_UiListView->Draw();
   m_UiListBorderView->Draw();
   m_UiHistoryView->Draw();
-  const bool chatNavigationFocused =
-      m_UiModel->GetChatNavigationFocusedLocked();
   m_UiEntryView->Draw();
-  doupdate();
-  curs_set(chatNavigationFocused ? 0 : 1);
+  if (p_Present) {
+    doupdate();
+    curs_set(m_UiModel->GetChatNavigationFocusedLocked() ? 0 : 1);
+  }
 }
 
 void UiView::TerminalBell() {

@@ -22,6 +22,7 @@
 #include "uichatnavigation.h"
 #include "uivimedit.h"
 
+class UiChatMuteDialog;
 class UiView;
 
 namespace UiNotificationPolicy {
@@ -80,6 +81,9 @@ private:
     void OpenChatNavigationCandidate(bool p_RefreshCurrentChat);
     void ChatNavigationKeyHandler(wint_t p_Key);
     bool GetChatNavigationMuteTarget(UiChatListItem &p_Target, bool &p_Muted);
+    bool IsChatNavigationCandidate(const UiChatListItem &p_Target) const;
+    int DrawChatMuteBackground(const UiChatListItem &p_Target,
+                              int p_PreviousRow, bool p_Resize);
     bool GetChatMuteState(const UiChatListItem &p_Target, bool &p_Muted);
     void SetChatMute(const UiChatListItem &p_Target,
                      SetChatMuteRequest::Choice p_Choice);
@@ -167,7 +171,7 @@ private:
     std::unordered_map<std::string, std::shared_ptr<Protocol>> GetProtocols();
     bool Process();
     void ProcessTimers();
-    bool RefreshExpiredChatMutes(int64_t p_Now);
+    void RefreshExpiredChatMutes(int64_t p_Now);
 
     void StoreChatInfo(const std::string &p_ProfileId, ChatInfo p_ChatInfo,
                        bool p_Cached = false);
@@ -484,7 +488,6 @@ public:
   void Init();
   void Cleanup();
   void ReinitView();
-  bool RefreshExpiredChatMutes(int64_t p_Now);
 
   void AddProtocol(std::shared_ptr<Protocol> p_Protocol);
   std::unordered_map<std::string, std::shared_ptr<Protocol>> GetProtocols();
@@ -588,6 +591,10 @@ public:
                                        bool p_AllowRetryFailed = false);
 
 private:
+  friend class UiChatMuteDialog;
+  int DrawChatMuteBackground(const UiChatListItem &p_Target, int p_PreviousRow,
+                            bool p_Resize);
+
   // Encapsulate class data in a nested class using OImpl (Object
   // Implementation, non-opaque variant of PImpl avoiding pointer indirection)
   // for clear separation of internal data access (where ownership of mutex can

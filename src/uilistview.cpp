@@ -48,6 +48,7 @@ void UiListView::Draw() {
   if (!m_Enabled || !m_Dirty)
     return;
   m_Dirty = false;
+  m_CandidateScreenRow = -1;
 
   curs_set(0);
 
@@ -129,7 +130,9 @@ void UiListView::Draw() {
     if ((candidateIndex >= offset) && (candidateIndex < last)) {
       const int focusColor =
           UiColorConfig::GetListBorderColorPair(true /*p_Focused*/);
-      mvwaddch(m_Win, candidateIndex - offset + 1, 0, '>' | focusColor);
+      const int row = candidateIndex - offset + 1;
+      m_CandidateScreenRow = m_Y + row;
+      mvwaddch(m_Win, row, 0, '>' | focusColor);
     }
 
     for (int i = offset; i < last; ++i) {

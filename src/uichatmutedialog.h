@@ -4,21 +4,32 @@
 
 #pragma once
 
+#include <memory>
 #include <utility>
 #include <vector>
 
-#include "protocol.h"
-#include "uidialog.h"
+#include <ncurses.h>
 
-class UiChatMuteDialog : public UiDialog {
+#include "protocol.h"
+
+class UiModel;
+struct UiChatListItem;
+
+class UiChatMuteDialog {
 public:
-  UiChatMuteDialog(const UiDialogParams &p_Params, bool p_Muted);
+  UiChatMuteDialog(UiModel &p_Model, const UiChatListItem &p_Target,
+                   bool p_Muted);
+  ~UiChatMuteDialog();
   bool Run(SetChatMuteRequest::Choice &p_Choice);
 
 private:
-  void Draw();
+  bool Draw(bool p_Resize);
 
+  UiModel &m_Model;
+  const UiChatListItem &m_Target;
   const std::vector<std::pair<std::wstring, SetChatMuteRequest::Choice>>
       m_Choices;
+  std::unique_ptr<WINDOW, decltype(&delwin)> m_Win{nullptr, delwin};
+  int m_AnchorRow = -1;
   int m_Index = 0;
 };

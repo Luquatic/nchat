@@ -44,6 +44,7 @@
 #include "uigroupmemberlistdialog.h"
 #include "uikeyconfig.h"
 #include "uikeyinput.h"
+#include "uilistview.h"
 #include "uimessagedialog.h"
 #include "uinotificationpolicy.h"
 #include "uiskintonelistdialog.h"
@@ -946,6 +947,14 @@ bool UiModel::Impl::GetChatNavigationMuteTarget(UiChatListItem &p_Target,
 
   p_Target = m_ChatNavigation.GetCandidate();
   return GetChatMuteState(p_Target, p_Muted);
+}
+
+bool UiModel::Impl::IsChatNavigationCandidate(
+    const UiChatListItem &p_Target) const {
+  const auto &candidate = m_ChatNavigation.GetCandidate();
+  return m_ChatNavigation.IsFocused() && m_ChatNavigation.HasCandidate() &&
+         (candidate.profileId == p_Target.profileId) &&
+         (candidate.chatId == p_Target.chatId);
 }
 
 bool UiModel::Impl::GetChatMuteState(const UiChatListItem &p_Target,
@@ -3774,9 +3783,9 @@ void UiModel::Impl::RefreshChatMute(ChatInfo &p_ChatInfo, int64_t p_Now) {
   }
 }
 
-bool UiModel::Impl::RefreshExpiredChatMutes(int64_t p_Now) {
+void UiModel::Impl::RefreshExpiredChatMutes(int64_t p_Now) {
   if (m_NextMuteExpiry == 0 || p_Now < m_NextMuteExpiry)
-    return false;
+    return;
 
   m_NextMuteExpiry = 0;
   for (auto &profile : m_ChatInfos) {
@@ -3786,7 +3795,6 @@ bool UiModel::Impl::RefreshExpiredChatMutes(int64_t p_Now) {
   SortChats();
   UpdateList();
   UpdateStatus();
-  return true;
 }
 
 void UiModel::Impl::UpdateChatInfoLastMessageTime(
@@ -5455,6 +5463,25 @@ void UiModel::Impl::AddQuoteFromSelectedMessage(ChatMessage &p_ChatMessage) {
 
 void UiModel::Impl::Draw() { m_View->Draw(); }
 
+int UiModel::Impl::DrawChatMuteBackground(const UiChatListItem &p_Target,
+                                        int p_PreviousRow, bool p_Resize) {
+  if (p_Resize)
+    TerminalResize();
+  RefreshExpiredChatMutes(TimeUtil::GetCurrentTimeMSec());
+  if (!IsChatNavigationCandidate(p_Target))
+    return -1;
+
+  m_View->Draw(false /*p_Present*/);
+  const int row = m_View->m_UiListView->GetCandidateScreenRow();
+  if (!p_Resize && (row >= 0) && (p_PreviousRow >= 0) &&
+      (row != p_PreviousRow)) {
+    // The old overlay may extend past the list's refreshed rows.
+    ReinitView();
+    m_View->Draw(false /*p_Present*/);
+  }
+  return m_View->m_UiListView->GetCandidateScreenRow();
+}
+
 bool UiModel::Impl::AutoCompose() {
   AnyUserKeyInput();
 
@@ -5630,13 +5657,10 @@ void UiModel::ReinitView() {
   GetImpl().ReinitView();
 }
 
-bool UiModel::RefreshExpiredChatMutes(int64_t p_Now) {
+int UiModel::DrawChatMuteBackground(const UiChatListItem &p_Target,
+                                  int p_PreviousRow, bool p_Resize) {
   std::unique_lock<owned_mutex> lock(m_ModelMutex);
-  if (!GetImpl().RefreshExpiredChatMutes(p_Now))
-    return false;
-
-  GetImpl().Draw();
-  return true;
+  return GetImpl().DrawChatMuteBackground(p_Target, p_PreviousRow, p_Resize);
 }
 
 void UiModel::AddProtocol(std::shared_ptr<Protocol> p_Protocol) {
@@ -6269,13 +6293,10 @@ void UiModel::OnKeyChatMute() {
       return;
   }
 
-  Draw();
   SetChatMuteRequest::Choice choice = SetChatMuteRequest::Choice::Unmute;
   bool confirmed = false;
   {
-    UiDialogParams params(this, "Mute: " + target.name, 36, wasMuted ? 3 : 5);
-    params.opaque = true;
-    UiChatMuteDialog dialog(params, wasMuted);
+    UiChatMuteDialog dialog(*this, target, wasMuted);
     confirmed = dialog.Run(choice);
   }
   ReinitView();
@@ -6284,6 +6305,8 @@ void UiModel::OnKeyChatMute() {
 
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    if (!GetImpl().IsChatNavigationCandidate(target))
+      return;
     bool isMuted = false;
     if (GetImpl().GetChatMuteState(target, isMuted) && (wasMuted == isMuted)) {
       GetImpl().SetChatMute(target, choice);

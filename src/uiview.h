@@ -50,7 +50,7 @@ public:
 
 protected:
   void Init();
-  void Draw();
+  void Draw(bool p_Present = true);
 
 private:
   int GetListHeight() const;
