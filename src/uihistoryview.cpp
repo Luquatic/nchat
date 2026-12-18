@@ -59,7 +59,7 @@ UiHistoryView::~UiHistoryView() {
   }
 }
 
-void UiHistoryView::Draw() {
+void UiHistoryView::Draw(bool p_PresentImages) {
   if (!m_Enabled || !m_Dirty)
     return;
   m_Dirty = false;
@@ -555,7 +555,7 @@ void UiHistoryView::Draw() {
                             m_Model->GetFileListDialogActiveLocked() ||
                             m_Model->GetMessageDialogActiveLocked();
 
-  if (!dialogActive && !imagePlacements.empty()) {
+  if (p_PresentImages && !dialogActive && !imagePlacements.empty()) {
     // Raw image output must follow its backing cells. Restore the terminal
     // cursor afterward so that it stays in sync with curses.
     doupdate();

@@ -17,7 +17,8 @@ public:
   UiHistoryView(const UiViewParams &p_Params);
   virtual ~UiHistoryView();
 
-  virtual void Draw();
+  void Draw() override { Draw(true /*p_PresentImages*/); }
+  void Draw(bool p_PresentImages);
   int GetHistoryShowCount();
 
 private:

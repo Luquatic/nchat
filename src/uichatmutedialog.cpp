@@ -71,10 +71,10 @@ bool UiChatMuteDialog::Draw(bool p_Resize) {
   int labelWidth = 0;
   for (const auto &choice : m_Choices)
     labelWidth = std::max(labelWidth, StrUtil::WStringWidth(choice.first));
-  const int width = labelWidth + 4;
+  const int width = std::min(labelWidth + 4, COLS);
   const int height = (int)m_Choices.size() + 2;
   const int y = (row + height <= LINES) ? row : row - height;
-  if ((y < 0) || (width > COLS))
+  if ((y < 0) || (width < labelWidth + 2))
     return false;
 
   if (!m_Win || (row != m_AnchorRow))
@@ -91,12 +91,13 @@ bool UiChatMuteDialog::Draw(bool p_Resize) {
   wattron(win, borderAttribute);
   box(win, 0, 0);
   wattroff(win, borderAttribute);
+  const int labelX = (width - labelWidth) / 2;
   for (int i = 0; i < (int)m_Choices.size(); ++i) {
     if (i == m_Index)
       wattron(win, A_REVERSE);
     const std::wstring label =
         StrUtil::TrimPadWString(m_Choices.at(i).first, labelWidth);
-    UiDrawUtil::AddWStr(win, i + 1, 2, label, labelWidth);
+    UiDrawUtil::AddWStr(win, i + 1, labelX, label, labelWidth);
     if (i == m_Index)
       wattroff(win, A_REVERSE);
   }

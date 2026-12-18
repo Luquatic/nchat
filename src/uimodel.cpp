@@ -5470,6 +5470,9 @@ int UiModel::Impl::DrawChatMuteBackground(const UiChatListItem &p_Target,
   if (!IsChatNavigationCandidate(p_Target))
     return -1;
 
+  // Clear inline images on open so they cannot cover the overlay.
+  if (p_PreviousRow < 0)
+    m_View->SetHistoryDirty(true);
   m_View->Draw(false /*p_Present*/);
   const int row = m_View->GetChatNavigationCandidateScreenRow();
   if (!p_Resize && (row >= 0) && (p_PreviousRow >= 0) &&

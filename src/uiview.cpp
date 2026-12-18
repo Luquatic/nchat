@@ -120,7 +120,7 @@ void UiView::Draw(bool p_Present) {
   m_UiStatusView->Draw();
   m_UiListView->Draw();
   m_UiListBorderView->Draw();
-  m_UiHistoryView->Draw();
+  m_UiHistoryView->Draw(p_Present);
   m_UiEntryView->Draw();
   if (p_Present) {
     doupdate();
