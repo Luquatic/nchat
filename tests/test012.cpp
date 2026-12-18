@@ -1,6 +1,7 @@
 // test012.cpp - Message and reaction notification policy
 #include "uinotificationpolicy.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -255,7 +256,7 @@ void TestReactionProvenanceAndSettings() {
 
 void TestWhatsAppMuteNotificationEffects() {
   NotificationContext state;
-  state.context.whatsAppChat = true;
+  state.context.hasSyncedChatMute = true;
   auto batch = MessageBatch();
   batch.chatId = "group";
   auto &message = batch.chatMessages.front();
@@ -294,7 +295,7 @@ void TestWhatsAppMuteNotificationEffects() {
 
 void TestWhatsAppTimedMuteNotificationEffects() {
   NotificationContext state;
-  state.context.whatsAppChat = true;
+  state.context.hasSyncedChatMute = true;
   state.chat.isMuted = true;
   state.chat.muteUntil = 5000;
   auto batch = MessageBatch();
@@ -334,6 +335,60 @@ void TestWhatsAppTimedMuteNotificationEffects() {
   ExpectTrue(reactionEffects().desktop);
 }
 
+void TestWhatsAppAlertSnapshotAndDesktopGate() {
+  NotificationContext state;
+  state.context.hasSyncedChatMute = true;
+  auto batch = MessageBatch();
+  auto reaction = LiveReaction();
+  ChatMessage target;
+  target.text = "Coffee";
+  const auto messageEffects = [&] {
+    return Evaluate(state.context, batch, {&batch.chatMessages.front()});
+  };
+  const auto reactionEffects = [&] {
+    return Evaluate(state.context, reaction, &target);
+  };
+
+  // The mute has been stored, but the chat model is still unmuted.
+  batch.notificationMuteUntil = MuteUntilForever;
+  reaction.notificationMuteUntil = MuteUntilForever;
+  ExpectSilent(messageEffects());
+  ExpectSilent(reactionEffects());
+  state.context.mutedNotifyUnread = true;
+  ExpectTrue(messageEffects().bell);
+  ExpectFalse(messageEffects().desktop);
+
+  // Reconciliation or a failed store read gates desktop only. When the read
+  // failed the bell still uses the last visible mute and existing preferences.
+  batch.notificationMuteUntil = MuteUntilUnknown;
+  reaction.notificationMuteUntil = MuteUntilUnknown;
+  batch.suppressDesktopNotification = true;
+  reaction.suppressDesktopNotification = true;
+  state.chat.isMuted = true;
+  ExpectTrue(messageEffects().bell);
+  ExpectFalse(messageEffects().desktop);
+  ExpectSilent(reactionEffects());
+  state.context.mutedNotifyUnread = false;
+  ExpectSilent(messageEffects());
+
+  // A stored unmute also wins before the UI processes the callback.
+  batch.notificationMuteUntil = 0;
+  reaction.notificationMuteUntil = 0;
+  batch.suppressDesktopNotification = false;
+  reaction.suppressDesktopNotification = false;
+  ExpectTrue(messageEffects().bell);
+  ExpectTrue(messageEffects().desktop);
+  ExpectTrue(reactionEffects().desktop);
+
+  // A Channel or status can still use the ordinary mute/notify preference.
+  batch.notificationMuteUntil = MuteUntilUnknown;
+  reaction.notificationMuteUntil = MuteUntilUnknown;
+  state.context.hasSyncedChatMute = false;
+  state.context.mutedNotifyUnread = true;
+  ExpectTrue(messageEffects().desktop);
+  ExpectTrue(reactionEffects().desktop);
+}
+
 void TestWhatsAppCachedMuteOnRestart() {
   char cacheDir[] = "nchat-mute-test-XXXXXX";
   ExpectTrue(mkdtemp(cacheDir) != nullptr);
@@ -343,6 +398,8 @@ void TestWhatsAppCachedMuteOnRestart() {
   const std::string profileId = "WhatsAppMd_test";
   const std::string phoneChat = "123@s.whatsapp.net";
   const std::string lidChat = "456@lid";
+  const std::string quietGroup = "789@g.us";
+  const std::string settingsOnly = "1000@lid";
   MessageCache::Init();
   MessageCache::AddProfile(profileId, false, 0, true, false);
   auto cachedMessage = Incoming(101, "Previously read");
@@ -356,14 +413,29 @@ void TestWhatsAppCachedMuteOnRestart() {
   mute->isMuted = true;
   mute->muteUntil = 5000;
   MessageCache::AddFromServiceMessage(profileId, mute);
+  auto unseenMute = std::make_shared<UpdateMuteNotify>(profileId);
+  unseenMute->success = true;
+  unseenMute->chatId = settingsOnly;
+  unseenMute->isMuted = true;
+  unseenMute->muteUntil = MuteUntilForever;
+  MessageCache::AddFromServiceMessage(profileId, unseenMute);
   // A subsequent history chat snapshot does not contain a mute deadline.
   ChatInfo historyChat;
   historyChat.id = phoneChat;
-  MessageCache::AddChats(profileId, {historyChat});
+  ChatInfo quietChat;
+  quietChat.id = quietGroup;
+  quietChat.isMuted = true;
+  quietChat.lastMessageTime = 87;
+  MessageCache::AddChats(profileId, {historyChat, quietChat});
   MessageCache::Cleanup();
 
   MessageCache::Init();
   MessageCache::AddProfile(profileId, false, 0, false, false);
+  const auto discovered = MessageCache::GetChatIdsSync(profileId);
+  ExpectTrue(std::find(discovered.begin(), discovered.end(), quietGroup) !=
+             discovered.end());
+  ExpectTrue(std::find(discovered.begin(), discovered.end(), settingsOnly) ==
+             discovered.end());
   std::promise<std::vector<ChatInfo>> fetched;
   auto chats = fetched.get_future();
   MessageCache::SetMessageHandler([&](std::shared_ptr<ServiceMessage> message) {
@@ -380,19 +452,25 @@ void TestWhatsAppCachedMuteOnRestart() {
   FileUtil::RmDir(cacheDir);
   ExpectTrue(ready);
   const auto rows = chats.get();
-  ExpectEqual(size_t, rows.size(), 2);
+  ExpectEqual(size_t, rows.size(), 3);
 
   for (const auto &chat : rows) {
+    if (chat.id == quietGroup) {
+      ExpectTrue(chat.IsMuteActive(5001));
+      ExpectEqual(int64_t, chat.lastMessageTime, 87);
+      continue;
+    }
     NotificationContext state;
     state.chat = chat;
-    state.context.whatsAppChat = true;
+    state.context.hasSyncedChatMute = true;
     auto batch = MessageBatch();
     batch.chatId = chat.id;
     const auto notify = [&] {
       return Evaluate(state.context, batch, {&batch.chatMessages.front()});
     };
     const auto label = [&](int64_t now) {
-      return UiChatListItem::ForChat(profileId, chat, "Alice", true, now)
+      return UiChatListItem{profileId, chat.id, "Alice", "Alice",
+                            chat.IsMuteActive(now)}
           .DisplayName(7, false, false);
     };
     state.context.now = 4999;
@@ -415,5 +493,6 @@ int main() {
   TestReactionProvenanceAndSettings();
   TestWhatsAppMuteNotificationEffects();
   TestWhatsAppTimedMuteNotificationEffects();
+  TestWhatsAppAlertSnapshotAndDesktopGate();
   TestWhatsAppCachedMuteOnRestart();
 }

@@ -890,8 +890,10 @@ std::vector<UiChatListItem> UiModel::Impl::GetChatListItems() {
     if (name.empty())
       continue;
     const auto &chat = m_ChatInfos.at(profileChat.first).at(profileChat.second);
-    items.push_back(
-        UiChatListItem::ForChat(profileChat.first, chat, name, m_VimMode, now));
+    const bool showMuteMarker = m_VimMode &&
+                                SupportsChatMute(profileChat.first, chat.id) &&
+                                chat.IsMuteActive(now);
+    items.push_back({profileChat.first, chat.id, name, name, showMuteMarker});
   }
   return items;
 }
@@ -948,8 +950,7 @@ bool UiModel::Impl::GetChatNavigationMuteTarget(UiChatListItem &p_Target,
 
 bool UiModel::Impl::GetChatMuteState(const UiChatListItem &p_Target,
                                      bool &p_Muted) {
-  if (!UiChatListItem::IsWhatsAppMuteChat(p_Target.profileId, p_Target.chatId) ||
-      !HasProtocolFeature(p_Target.profileId, FeatureMuteChat))
+  if (!SupportsChatMute(p_Target.profileId, p_Target.chatId))
     return false;
 
   const auto profile = m_ChatInfos.find(p_Target.profileId);
@@ -965,10 +966,10 @@ bool UiModel::Impl::GetChatMuteState(const UiChatListItem &p_Target,
 }
 
 void UiModel::Impl::SetChatMute(const UiChatListItem &p_Target,
-                                int32_t p_DurationSeconds) {
+                                SetChatMuteRequest::Choice p_Choice) {
   auto request = std::make_shared<SetChatMuteRequest>();
   request->chatId = p_Target.chatId;
-  request->durationSeconds = p_DurationSeconds;
+  request->choice = p_Choice;
   SendProtocolRequest(p_Target.profileId, request);
 }
 
@@ -3675,17 +3676,7 @@ void UiModel::Impl::ProcessTimers() {
   int64_t nowTimeMs = TimeUtil::GetCurrentTimeMSec();
   int64_t elapsedMs = nowTimeMs - lastTimeMs;
 
-  if ((m_NextMuteExpiry != 0) && (nowTimeMs >= m_NextMuteExpiry)) {
-    m_NextMuteExpiry = 0;
-    for (auto &profile : m_ChatInfos) {
-      for (auto &chat : profile.second) {
-        RefreshChatMute(chat.second, nowTimeMs);
-      }
-    }
-    SortChats();
-    UpdateList();
-    UpdateStatus();
-  }
+  RefreshExpiredChatMutes(nowTimeMs);
 
   if (elapsedMs > 200) {
     lastTimeMs = nowTimeMs;
@@ -3783,6 +3774,21 @@ void UiModel::Impl::RefreshChatMute(ChatInfo &p_ChatInfo, int64_t p_Now) {
   }
 }
 
+bool UiModel::Impl::RefreshExpiredChatMutes(int64_t p_Now) {
+  if (m_NextMuteExpiry == 0 || p_Now < m_NextMuteExpiry)
+    return false;
+
+  m_NextMuteExpiry = 0;
+  for (auto &profile : m_ChatInfos) {
+    for (auto &chat : profile.second)
+      RefreshChatMute(chat.second, p_Now);
+  }
+  SortChats();
+  UpdateList();
+  UpdateStatus();
+  return true;
+}
+
 void UiModel::Impl::UpdateChatInfoLastMessageTime(
     const std::string &p_ProfileId, const std::string &p_ChatId) {
   const ChatMessage *lastMessage =
@@ -3844,7 +3850,7 @@ UiModel::Impl::GetNotificationContext(const std::string &p_ProfileId,
       UiConfig::GetBool("desktop_notify_active_noncurrent");
   context.bellInactive = UiConfig::GetBool("terminal_bell_inactive");
   context.bellActive = UiConfig::GetBool("terminal_bell_active");
-  context.whatsAppChat = StrUtil::GetProtocolName(p_ProfileId) == "WhatsAppMd";
+  context.hasSyncedChatMute = SupportsChatMute(p_ProfileId, p_ChatId);
   context.chatForceMuted = IsChatForceMuted(p_ChatId);
   context.mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
   context.notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
@@ -5060,6 +5066,13 @@ bool UiModel::Impl::HasProtocolFeature(const std::string &p_ProfileId,
   return m_Protocols[p_ProfileId]->HasFeature(p_ProtocolFeature);
 }
 
+bool UiModel::Impl::SupportsChatMute(const std::string &p_ProfileId,
+                                     const std::string &p_ChatId) {
+  const auto protocol = m_Protocols.find(p_ProfileId);
+  return protocol != m_Protocols.end() &&
+         protocol->second->SupportsChatMute(p_ChatId);
+}
+
 std::string UiModel::Impl::GetSelfId(const std::string &p_ProfileId) {
   if (!m_Protocols.count(p_ProfileId)) {
     LOG_WARNING("no profile \"%s\"", p_ProfileId.c_str());
@@ -5615,6 +5628,15 @@ void UiModel::Cleanup() {
 void UiModel::ReinitView() {
   std::unique_lock<owned_mutex> lock(m_ModelMutex);
   GetImpl().ReinitView();
+}
+
+bool UiModel::RefreshExpiredChatMutes(int64_t p_Now) {
+  std::unique_lock<owned_mutex> lock(m_ModelMutex);
+  if (!GetImpl().RefreshExpiredChatMutes(p_Now))
+    return false;
+
+  GetImpl().Draw();
+  return true;
 }
 
 void UiModel::AddProtocol(std::shared_ptr<Protocol> p_Protocol) {
@@ -6248,14 +6270,13 @@ void UiModel::OnKeyChatMute() {
   }
 
   Draw();
-  int32_t durationSeconds = 0;
+  SetChatMuteRequest::Choice choice = SetChatMuteRequest::Choice::Unmute;
   bool confirmed = false;
   {
-    UiDialogParams params(this, "Mute: " + target.name, 36,
-                          wasMuted ? 3 : 5);
+    UiDialogParams params(this, "Mute: " + target.name, 36, wasMuted ? 3 : 5);
     params.opaque = true;
     UiChatMuteDialog dialog(params, wasMuted);
-    confirmed = dialog.Run(durationSeconds);
+    confirmed = dialog.Run(choice);
   }
   ReinitView();
   if (!confirmed)
@@ -6265,7 +6286,7 @@ void UiModel::OnKeyChatMute() {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     bool isMuted = false;
     if (GetImpl().GetChatMuteState(target, isMuted) && (wasMuted == isMuted)) {
-      GetImpl().SetChatMute(target, durationSeconds);
+      GetImpl().SetChatMute(target, choice);
       return;
     }
   }

@@ -26,7 +26,8 @@ static void TestFilteredWhatsAppMuteMarker() {
   group.isMuted = true;
   group.muteUntil = 5000;
   const auto item = [&](int64_t now) {
-    return UiChatListItem::ForChat("WhatsAppMd", group, "Weekend", true, now);
+    return UiChatListItem{"WhatsAppMd", group.id, "Weekend", "Weekend",
+                          group.IsMuteActive(now)};
   };
   UiChatNavigation navigation;
   navigation.Focus({item(4999)}, "WhatsAppMd", group.id);
@@ -46,13 +47,13 @@ static void TestFilteredWhatsAppMuteMarker() {
   ChatInfo individual;
   individual.id = "123@s.whatsapp.net";
   individual.muteUntil = MuteUntilForever;
-  const auto muted = UiChatListItem::ForChat("WhatsAppMd_work", individual,
-                                             "Alice", true, 6000);
+  const UiChatListItem muted{"WhatsAppMd_work", individual.id, "Alice", "Alice",
+                             individual.IsMuteActive(6000)};
   unittest::ExpectEqual(std::wstring, muted.DisplayName(7, false, false),
                         L"Alice ");
   individual.muteUntil = 0;
-  const auto unmuted = UiChatListItem::ForChat("WhatsAppMd_work", individual,
-                                               "Alice", true, 6000);
+  const UiChatListItem unmuted{"WhatsAppMd_work", individual.id, "Alice",
+                               "Alice", individual.IsMuteActive(6000)};
   unittest::ExpectEqual(std::wstring, unmuted.DisplayName(5, false, false),
                         L"Alice");
 }

@@ -30,6 +30,7 @@ enum NotifyType {
   NotifyCache = 1,
   NotifySendCached = 2,
 };
+static constexpr int s_SortOffsetLive = -1; // Keep in sync with gowm.go.
 
 std::mutex WmChat::s_ConnIdMapMutex;
 std::map<int, WmChat *> WmChat::s_ConnIdMap;
@@ -53,8 +54,7 @@ std::string WmChat::GetProfileDisplayName() const {
 bool WmChat::HasFeature(ProtocolFeature p_ProtocolFeature) const {
   static int customFeatures =
       FeatureEditMessagesWithinFifteenMins | FeatureAutoGetContactsOnLogin |
-      FeaturePinChat | FeatureArchiveChat | FeaturePresenceRequiresOnline |
-      FeatureMuteChat;
+      FeaturePinChat | FeatureArchiveChat | FeaturePresenceRequiresOnline;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -64,6 +64,10 @@ bool WmChat::IsGroupChat(const std::string &p_ChatId) const {
   return (p_ChatId.size() > groupSuffix.size() &&
           p_ChatId.compare(p_ChatId.size() - groupSuffix.size(),
                            groupSuffix.size(), groupSuffix) == 0);
+}
+
+bool WmChat::SupportsChatMute(const std::string &p_ChatId) const {
+  return CWmSupportsChatMute(const_cast<char *>(p_ChatId.c_str())) != 0;
 }
 
 std::string WmChat::GetSelfId() const {
@@ -149,8 +153,8 @@ bool WmChat::LoadProfile(const std::string &p_ProfilesDir,
   if (m_ConnId == -1)
     return false;
 
-  // let go side know cached chats, to look up names for chats not in address
-  // book
+  // Register cached Chats before login so the adapter reconciles their mutes
+  // even without new traffic, and can look up names outside the address book.
   for (const std::string &chatId : MessageCache::GetChatIdsSync(m_ProfileId)) {
     CWmAddKnownChat(m_ConnId, const_cast<char *>(chatId.c_str()));
   }
@@ -512,10 +516,23 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage) {
   case SetChatMuteRequestType: {
     const auto request =
         std::static_pointer_cast<SetChatMuteRequest>(p_RequestMessage);
+    int32_t durationSeconds = 0;
+    switch (request->choice) {
+    case SetChatMuteRequest::Choice::Unmute:
+      break;
+    case SetChatMuteRequest::Choice::EightHours:
+      durationSeconds = 8 * 60 * 60;
+      break;
+    case SetChatMuteRequest::Choice::OneWeek:
+      durationSeconds = 7 * 24 * 60 * 60;
+      break;
+    case SetChatMuteRequest::Choice::Always:
+      durationSeconds = -1;
+      break;
+    }
     Status::Set(m_ProfileId, Status::FlagUpdating);
     const int result = CWmSetChatMute(
-        m_ConnId, const_cast<char *>(request->chatId.c_str()),
-        request->durationSeconds);
+        m_ConnId, const_cast<char *>(request->chatId.c_str()), durationSeconds);
     Status::Clear(m_ProfileId, Status::FlagUpdating);
     if (result != 0) {
       auto notify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
@@ -902,8 +919,8 @@ void WmNewMessagesNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                          char *p_QuotedId, char *p_FileId, char *p_FilePath,
                          int p_FileStatus, int p_TimeSent, int p_IsRead,
                          int p_IsEdited, int p_SortOffset,
-                         char *p_NotificationBody, int p_SuppressNotification) {
-  const auto notificationTime = TimeUtil::GetCurrentTimeMSec();
+                         char *p_NotificationBody, int64_t p_NotificationTime,
+                         int64_t p_MuteDeadline, int p_SuppressDesktop) {
   WmChat *instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr) {
     const std::string chatId = std::string(p_ChatId);
@@ -951,8 +968,11 @@ void WmNewMessagesNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
     newMessagesNotify->chatMessages = std::vector<ChatMessage>({chatMessage});
     newMessagesNotify->cached = false;
     newMessagesNotify->sequence = true;
-    newMessagesNotify->suppressNotification = (p_SuppressNotification == 1);
-    newMessagesNotify->notificationTime = notificationTime;
+    newMessagesNotify->suppressNotification =
+        (p_SortOffset != s_SortOffsetLive);
+    newMessagesNotify->suppressDesktopNotification = (p_SuppressDesktop != 0);
+    newMessagesNotify->notificationMuteUntil = p_MuteDeadline;
+    newMessagesNotify->notificationTime = p_NotificationTime;
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest =
         std::make_shared<DeferNotifyRequest>();
@@ -1092,7 +1112,9 @@ void WmNewMessageFileNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
 
 void WmNewMessageReactionNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                                 char *p_SenderId, char *p_Text, int p_FromMe,
-                                int64_t p_LiveReactionTime) {
+                                int64_t p_LiveReactionTime,
+                                int64_t p_NotificationTime,
+                                int64_t p_MuteDeadline, int p_SuppressDesktop) {
   WmChat *instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr) {
     const std::string senderId =
@@ -1110,8 +1132,10 @@ void WmNewMessageReactionNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
     newMessageReactionsNotify->msgId = std::string(p_MsgId);
     newMessageReactionsNotify->reactions = reactions;
     newMessageReactionsNotify->liveReactionTime = p_LiveReactionTime;
-    newMessageReactionsNotify->notificationTime =
-        TimeUtil::GetCurrentTimeMSec();
+    newMessageReactionsNotify->suppressDesktopNotification =
+        (p_SuppressDesktop != 0);
+    newMessageReactionsNotify->notificationMuteUntil = p_MuteDeadline;
+    newMessageReactionsNotify->notificationTime = p_NotificationTime;
     if (p_LiveReactionTime != 0) {
       MessageCache::GetOneMessage(instance->GetProfileId(),
                                   newMessageReactionsNotify->chatId,

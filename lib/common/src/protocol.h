@@ -34,7 +34,6 @@ enum ProtocolFeature {
   FeaturePinMessage = (1 << 9),
   FeaturePresenceRequiresOnline = (1 << 10),
   FeatureOfflineSend = (1 << 11),
-  FeatureMuteChat = (1 << 12),
 };
 
 class Protocol {
@@ -62,6 +61,7 @@ public:
   virtual void
   SetMessageHandler(const std::function<void(std::shared_ptr<ServiceMessage>)>
                         &p_MessageHandler) = 0;
+  virtual bool SupportsChatMute(const std::string &) const { return false; }
 };
 
 // Request and notify message types
@@ -328,9 +328,11 @@ public:
 
 class SetChatMuteRequest : public RequestMessage {
 public:
+  enum class Choice { Unmute, EightHours, OneWeek, Always };
+
   virtual MessageType GetMessageType() const { return SetChatMuteRequestType; }
   std::string chatId;
-  int32_t durationSeconds = 0; // 0 unmute, -1 indefinite.
+  Choice choice = Choice::Unmute;
 };
 
 class PinMessageRequest : public RequestMessage {
@@ -506,6 +508,9 @@ public:
   bool cached = false;
   bool sequence = false;
   bool suppressNotification = false;
+  bool suppressDesktopNotification = false; // Mutes may still allow the bell.
+  int64_t notificationMuteUntil =
+      MuteUntilUnknown;         // Adapter read for this alert.
   int64_t notificationTime = 0; // Receipt time for evaluating timed mute.
 };
 
@@ -703,6 +708,8 @@ public:
   Reactions reactions;
   int64_t liveReactionTime =
       0; // Unix milliseconds for an original incoming reaction addition
+  bool suppressDesktopNotification = false;
+  int64_t notificationMuteUntil = MuteUntilUnknown;
   int64_t notificationTime = 0; // Receipt time for evaluating timed mute.
   std::vector<ChatMessage> cachedTarget;
 };

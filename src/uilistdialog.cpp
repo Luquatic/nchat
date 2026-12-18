@@ -93,12 +93,7 @@ void UiListDialog::KeyHandler(wint_t p_Key) {
 
   bool isDirty = true;
   if (p_Key == keyTerminalResize) {
-    Cleanup();
-    m_Model->SetHelpOffset(0);
-    m_Model->ReinitView();
-    m_Model->Draw();
-    curs_set(0);
-    Init();
+    Resize();
     UpdateList();
   } else if (p_Key == keyTerminalFocusIn) {
     m_Model->SetTerminalActive(true);

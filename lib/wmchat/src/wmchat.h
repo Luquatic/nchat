@@ -38,6 +38,7 @@ public:
   std::string GetProfileDisplayName() const;
   bool HasFeature(ProtocolFeature p_ProtocolFeature) const;
   bool IsGroupChat(const std::string &p_ChatId) const;
+  bool SupportsChatMute(const std::string &p_ChatId) const override;
   std::string GetSelfId() const;
 
   bool SetupProfile(const std::string &p_ProfilesDir, std::string &p_ProfileId);
@@ -125,8 +126,6 @@ private:
       0; // update MessageCache::AddProfile() once bumped to 1
   static const size_t s_MaxLiveMsgTimeSent =
       256; // per chat, see m_ChatTimeSent
-  static const int s_SortOffsetLive =
-      -1; // keep in sync with SortOffsetLive in gowm.go
 };
 
 extern "C" {
@@ -141,7 +140,8 @@ void WmNewMessagesNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                          char *p_ReplyId, char *p_FileId, char *p_FilePath,
                          int p_FileStatus, int p_TimeSent, int p_IsRead,
                          int p_IsEdited, int p_SortOffset,
-                         char *p_NotificationBody, int p_SuppressNotification);
+                         char *p_NotificationBody, int64_t p_NotificationTime,
+                         int64_t p_MuteDeadline, int p_SuppressDesktop);
 void WmNewMessageIsPinnedNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                                 int p_IsPinned);
 void WmNewStatusNotify(int p_ConnId, char *p_UserId, int p_IsOnline,
@@ -155,7 +155,9 @@ void WmNewMessageFileNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                             int p_Action);
 void WmNewMessageReactionNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                                 char *p_SenderId, char *p_Text, int p_FromMe,
-                                int64_t p_LiveReactionTime);
+                                int64_t p_LiveReactionTime,
+                                int64_t p_NotificationTime,
+                                int64_t p_MuteDeadline, int p_SuppressDesktop);
 void WmDeleteChatNotify(int p_ConnId, char *p_ChatId);
 void WmDeleteMessageNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                            int p_IsOutgoing);

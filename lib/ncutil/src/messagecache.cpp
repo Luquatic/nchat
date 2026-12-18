@@ -45,6 +45,10 @@ bool MessageCache::m_CacheReadOnly = false;
 static const std::string s_TableContacts = "contacts2";
 static const std::string s_TableChats = "chats2";
 static const std::string s_TableMessages = "messages";
+// Mute updates can create a row for an ID that isn't a Chat in the list yet.
+// Recognize rows from actual chat snapshots and the older Boolean-only cache.
+static const std::string s_CachedChatMetadata =
+    "lastMessageTime IS NOT NULL OR (muteUntil=? AND isMuted IS NOT NULL)";
 
 // Ends a transaction that failed midway, as later writes would otherwise be
 // performed within it and never be committed.
@@ -1076,8 +1080,11 @@ MessageCache::GetChatIdsSync(const std::string &p_ProfileId) {
 
   try {
     // *INDENT-OFF*
-    *m_Dbs[p_ProfileId] << "SELECT DISTINCT chatId FROM " + s_TableMessages +
-                               ";" >>
+    // Include quiet Chats whose only cache entry is their metadata.
+    *m_Dbs[p_ProfileId] << "SELECT chatId FROM " + s_TableMessages +
+                               " UNION SELECT id FROM " + s_TableChats +
+                               " WHERE " + s_CachedChatMetadata + ";"
+                        << MuteUntilUnknown >>
         [&](const std::string &chatId) { chatIds.push_back(chatId); };
     // *INDENT-ON*
   } catch (const sqlite::sqlite_exception &ex) {
@@ -1579,21 +1586,29 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
     std::vector<ChatInfo> chatInfos;
     try {
       // *INDENT-OFF*
-      std::map<std::string, int32_t> chatIdMuted;
-      std::map<std::string, int64_t> chatIdMuteUntil;
-      std::map<std::string, int32_t> chatIdPinned;
-      std::map<std::string, int64_t> chatIdLastMessageTime;
-      std::map<std::string, int32_t> chatIdArchived;
+      struct CachedChatRow {
+        ChatInfo chat;
+        bool hasChatMetadata = false;
+      };
+      std::map<std::string, CachedChatRow> cachedChats;
       *m_Dbs[profileId] << "SELECT id, isMuted, isPinned, lastMessageTime, "
-                           "isArchived, muteUntil FROM " +
-                               s_TableChats + ";" >>
+                           "isArchived, muteUntil, " +
+                               s_CachedChatMetadata + " FROM " + s_TableChats +
+                               ";"
+                        << MuteUntilUnknown >>
           [&](const std::string &chatId, int32_t isMuted, int32_t isPinned,
-              int64_t lastMessageTime, int32_t isArchived, int64_t muteUntil) {
-            chatIdMuted[chatId] = isMuted;
-            chatIdMuteUntil[chatId] = muteUntil;
-            chatIdPinned[chatId] = isPinned;
-            chatIdLastMessageTime[chatId] = lastMessageTime;
-            chatIdArchived[chatId] = isArchived;
+              int64_t lastMessageTime, int32_t isArchived, int64_t muteUntil,
+              int32_t hasChatMetadata) {
+            if (!noFilter && !fetchChatsRequest->chatIds.count(chatId))
+              return;
+            auto &row = cachedChats[chatId];
+            row.chat.id = chatId;
+            row.chat.isMuted = isMuted;
+            row.chat.muteUntil = muteUntil;
+            row.chat.isPinned = isPinned;
+            row.chat.isArchived = isArchived;
+            row.chat.lastMessageTime = lastMessageTime;
+            row.hasChatMetadata = hasChatMetadata;
           };
 
       *m_Dbs[profileId]
@@ -1604,20 +1619,19 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
           [&](const std::string &chatId, int64_t timeSent, int32_t isOutgoing,
               int32_t isRead) {
             if (noFilter || fetchChatsRequest->chatIds.count(chatId)) {
-              ChatInfo chatInfo;
+              ChatInfo chatInfo = cachedChats[chatId].chat;
               chatInfo.id = chatId;
               chatInfo.isUnread = !isOutgoing && !isRead;
-              chatInfo.isMuted = chatIdMuted[chatId];
-              const auto muteUntil = chatIdMuteUntil.find(chatId);
-              if (muteUntil != chatIdMuteUntil.end())
-                chatInfo.muteUntil = muteUntil->second;
-              chatInfo.isPinned = chatIdPinned[chatId];
-              chatInfo.isArchived = chatIdArchived[chatId];
-              chatInfo.lastMessageTime =
-                  chatInfo.isPinned ? chatIdLastMessageTime[chatId] : timeSent;
+              if (!chatInfo.isPinned)
+                chatInfo.lastMessageTime = timeSent;
               chatInfos.push_back(chatInfo);
+              cachedChats.erase(chatId);
             }
           };
+      for (const auto &cachedChat : cachedChats) {
+        if (cachedChat.second.hasChatMetadata)
+          chatInfos.push_back(cachedChat.second.chat);
+      }
       // *INDENT-ON*
     } catch (const sqlite::sqlite_exception &ex) {
       HANDLE_SQLITE_EXCEPTION(ex);
@@ -2175,9 +2189,12 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
                  "(id, isMuted, muteUntil) SELECT ?, ?, ? "
                  "UNION ALL SELECT ?, ?, ? WHERE ? != '' "
                  "ON CONFLICT(id) DO UPDATE SET "
+                 "lastMessageTime=CASE WHEN muteUntil=? AND isMuted IS NOT "
+                 "NULL "
+                 "THEN COALESCE(lastMessageTime, 0) ELSE lastMessageTime END, "
                  "isMuted=excluded.isMuted, muteUntil=excluded.muteUntil;"
           << chatId << isMuted << muteUntil << alternateChatId << isMuted
-          << muteUntil << alternateChatId;
+          << muteUntil << alternateChatId << MuteUntilUnknown;
     } catch (const sqlite::sqlite_exception &ex) {
       HANDLE_SQLITE_EXCEPTION(ex);
     }

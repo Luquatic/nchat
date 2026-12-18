@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "protocol.h"
 #include "strutil.h"
 
 struct UiChatListItem {
@@ -23,31 +22,6 @@ struct UiChatListItem {
   std::string name;
   std::string searchName;
   bool showMuteMarker = false;
-
-  static bool IsWhatsAppMuteChat(const std::string &p_ProfileId,
-                                 const std::string &p_ChatId) {
-    if (StrUtil::GetProtocolName(p_ProfileId) != "WhatsAppMd")
-      return false;
-
-    const auto at = p_ChatId.find('@');
-    if ((at == std::string::npos) || (at == 0))
-      return false;
-
-    const std::string server = p_ChatId.substr(at + 1);
-    return (server == "s.whatsapp.net") || (server == "lid") ||
-           (server == "g.us");
-  }
-
-  static UiChatListItem ForChat(const std::string &p_ProfileId,
-                                const ChatInfo &p_Chat,
-                                const std::string &p_Name, bool p_VimMode,
-                                int64_t p_Now) {
-    UiChatListItem item{p_ProfileId, p_Chat.id, p_Name, p_Name};
-    item.showMuteMarker = p_VimMode &&
-                          IsWhatsAppMuteChat(p_ProfileId, p_Chat.id) &&
-                          p_Chat.IsMuteActive(p_Now);
-    return item;
-  }
 
   std::wstring DisplayName(int p_Width, bool p_EmojiEnabled,
                            bool p_Pinned) const {

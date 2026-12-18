@@ -212,8 +212,7 @@ func TestInboundMuteBeforeChatIsKnown(t *testing.T) {
 	}
 
 	handler := WmEventHandler{connId: 17}
-	device := container.NewDevice()
-	device.LIDs = container.LIDMap
+	device := newMuteTestDevice(t, ctx, container)
 	clients[handler.connId] = whatsmeow.NewClient(device, nil)
 	t.Cleanup(func() { delete(clients, handler.connId) })
 
@@ -231,12 +230,19 @@ func TestInboundMuteBeforeChatIsKnown(t *testing.T) {
 	timed := int64(1893456000123)
 	indefinite := int64(-1)
 	muted, unmuted := true, false
-	for _, event := range []*events.Mute{
-		{JID: lid, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &timed}},
-		{JID: group, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &indefinite}},
-		{JID: pn, Action: &waSyncAction.MuteAction{Muted: &unmuted, MuteEndTimestamp: &timed}},
+	for i, change := range []struct {
+		event *events.Mute
+		until time.Time
+	}{
+		{&events.Mute{JID: lid, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &timed}}, time.UnixMilli(timed)},
+		{&events.Mute{JID: group, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &indefinite}}, store.MutedForever},
+		{&events.Mute{JID: pn, Action: &waSyncAction.MuteAction{Muted: &unmuted, MuteEndTimestamp: &timed}}, time.Time{}},
 	} {
-		handler.HandleMute(event, notify)
+		change.event.Timestamp = time.UnixMilli(int64(i + 1000))
+		if err := device.ChatSettings.PutMutedUntil(ctx, change.event.JID, change.until, change.event.Timestamp); err != nil {
+			t.Fatal(err)
+		}
+		handler.HandleMute(change.event, notify)
 	}
 
 	want := []update{
@@ -247,6 +253,45 @@ func TestInboundMuteBeforeChatIsKnown(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mute updates = %#v, want %#v", got, want)
 	}
+}
+
+func TestMuteEventWithoutReadableStoreDoesNotConfirmState(t *testing.T) {
+	handler := WmEventHandler{connId: 18}
+	device := &store.Device{LIDs: &store.NoopStore{}}
+	clients[handler.connId] = whatsmeow.NewClient(device, nil)
+	t.Cleanup(func() { delete(clients, handler.connId) })
+	muted, indefinite := true, int64(-1)
+	handler.HandleMute(&events.Mute{
+		JID:    types.NewJID("789", types.GroupServer),
+		Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &indefinite},
+	}, func(int, string, string, int64) {
+		t.Error("unreadable store must not confirm the event payload")
+	})
+}
+
+type unreadableLIDStore struct {
+	store.LIDStore
+}
+
+func (unreadableLIDStore) GetLIDForPN(context.Context, types.JID) (types.JID, error) {
+	return types.EmptyJID, errors.New("cannot read alias")
+}
+
+func newMuteTestDevice(t *testing.T, ctx context.Context, container *sqlstore.Container) *store.Device {
+	t.Helper()
+	device := container.NewDevice()
+	deviceID := types.NewJID("555", types.DefaultUserServer)
+	device.ID = &deviceID
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details:             []byte{0},
+		AccountSignature:    make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32),
+		DeviceSignature:     make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return device
 }
 
 func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
@@ -263,22 +308,14 @@ func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
 	if err := container.LIDMap.PutLIDMapping(ctx, lid, pn); err != nil {
 		t.Fatal(err)
 	}
-	device := container.NewDevice()
-	deviceID := types.NewJID("555", types.DefaultUserServer)
-	device.ID = &deviceID
-	device.Account = &waAdv.ADVSignedDeviceIdentity{
-		Details:             []byte{0},
-		AccountSignature:    make([]byte, 64),
-		AccountSignatureKey: make([]byte, 32),
-		DeviceSignature:     make([]byte, 64),
-	}
-	if err := device.Save(ctx); err != nil {
-		t.Fatal(err)
-	}
+	device := newMuteTestDevice(t, ctx, container)
 	client := whatsmeow.NewClient(device, nil)
 	connID := AddConn(client, t.TempDir(), 0)
 	t.Cleanup(func() { RemoveConn(connID) })
 	handler := GetHandler(connID)
+	// Startup cache discovery registers the IDs without any incoming alert.
+	AddKnownChat(connID, pn.String())
+	AddKnownChat(connID, group.String())
 
 	type update struct {
 		chat, alias string
@@ -297,17 +334,11 @@ func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
 	reconcile := func(want map[string]update) {
 		t.Helper()
 		got = make(map[string]update)
-		if handler.canNotifyForChat(pn.String(), 0) || handler.canNotifyForChat(group.String(), 0) {
-			t.Fatal("notification eligible before mute reconciliation")
-		}
 		if err := handler.finishMuteSync(ctx, client, notify); err != nil {
 			t.Fatal(err)
 		}
 		readySince := handler.mutesReadySince.Load()
-		if !handler.canNotifyForChat(pn.String(), readySince) || !handler.canNotifyForChat(group.String(), readySince) {
-			t.Fatal("notifications still gated after mute reconciliation")
-		}
-		if handler.canNotifyForChat(group.String(), readySince-1000) {
+		if _, suppressed := handler.alertChatMute(group.String(), readySince-1000, notify); !suppressed {
 			t.Fatal("offline backlog replayed after mute reconciliation")
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -326,6 +357,9 @@ func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
 	handler.stopMuteSync()
 	put(pn, time.Time{}, deadline+1000)
 	put(lid, time.UnixMilli(deadline), deadline-1000)
+	if _, suppressed := handler.alertChatMute(group.String(), deadline, notify); !suppressed {
+		t.Fatal("desktop alert eligible before mute reconciliation")
+	}
 	reconcile(map[string]update{
 		pn.String():    {pn.String(), lid.String(), 0},
 		group.String(): {group.String(), "", -1},
@@ -334,10 +368,48 @@ func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
 	unmuted := false
 	changedAt := time.UnixMilli(deadline + 2000)
 	put(group, time.Time{}, changedAt.UnixMilli())
+	// Both alert kinds use this path. The app-state callback has not run
+	// yet; the existing alias is unchanged but the new write must win.
+	if until, suppressed := handler.alertChatMute(group.String(), handler.mutesReadySince.Load(), notify); suppressed || until != 0 {
+		t.Fatalf("alert saw deadline %v and suppression %v after stored unmute", until, suppressed)
+	}
 	handler.HandleMute(&events.Mute{
 		JID: group, Timestamp: changedAt, Action: &waSyncAction.MuteAction{Muted: &unmuted},
 	}, notify)
 	if goMute := got[group.String()]; goMute.until != 0 {
 		t.Fatalf("live unmute after reconnect published %#v", goMute)
+	}
+	put(lid, store.MutedForever, deadline+3000)
+	if until, suppressed := handler.alertChatMute(pn.String(), handler.mutesReadySince.Load(), notify); suppressed || until != -1 {
+		t.Fatalf("alert saw deadline %v and suppression %v after stored alias mute", until, suppressed)
+	}
+	if until, suppressed := handler.alertChatMute("123@newsletter", 0, notify); suppressed || until != muteUntilUnknown {
+		t.Fatalf("Channel alert incorrectly used chat mute: %v, %v", until, suppressed)
+	}
+	if until, suppressed := handler.alertChatMute("status@broadcast", 0, notify); suppressed || until != muteUntilUnknown {
+		t.Fatalf("status alert incorrectly used chat mute: %v, %v", until, suppressed)
+	}
+	aliasStore := device.LIDs
+	device.LIDs = unreadableLIDStore{aliasStore}
+	put(pn, time.Time{}, deadline+4000)
+	handler.HandleMute(&events.Mute{
+		JID: pn, Timestamp: time.UnixMilli(deadline + 4000), Action: &waSyncAction.MuteAction{Muted: &unmuted},
+	}, notify)
+	if got[pn.String()].until != -1 {
+		t.Fatal("unreadable alias replaced the last confirmed state")
+	}
+	device.LIDs = aliasStore
+	if err := handler.finishMuteSync(ctx, client, notify); err != nil {
+		t.Fatal(err)
+	}
+	if got[pn.String()].until != 0 {
+		t.Fatal("reconciliation did not apply the stored unmute after alias lookup recovered")
+	}
+	device.ChatSettings = nil
+	if until, suppressed := handler.alertChatMute(pn.String(), handler.mutesReadySince.Load(), notify); !suppressed || until != muteUntilUnknown {
+		t.Fatalf("unreadable store did not gate desktop: %v, %v", until, suppressed)
+	}
+	if got[pn.String()].until != 0 {
+		t.Fatal("unreadable store replaced the last confirmed state")
 	}
 }

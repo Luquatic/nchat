@@ -38,10 +38,9 @@ public:
 
   void SetFooter(const std::string &p_Footer);
 
-private:
-  void DrawBorder();
-
 protected:
+  void Resize();
+  void DrawBorder();
   UiModel *m_Model = nullptr;
 
   int m_X = 0;

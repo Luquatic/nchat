@@ -61,6 +61,15 @@ void UiDialog::Cleanup() {
   m_BorderWin = nullptr;
 }
 
+void UiDialog::Resize() {
+  Cleanup();
+  m_Model->SetHelpOffset(0);
+  m_Model->ReinitView();
+  m_Model->Draw();
+  curs_set(0);
+  Init();
+}
+
 void UiDialog::SetFooter(const std::string &p_Footer) {
   m_Footer = p_Footer;
   DrawBorder();

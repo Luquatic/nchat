@@ -12,15 +12,20 @@ namespace {
 using UiNotificationPolicy::Context;
 using UiNotificationPolicy::Effects;
 
-bool IsChatMuted(const Context &p_Context, int64_t p_NotificationTime) {
+bool IsChatMuted(const Context &p_Context, int64_t p_NotificationTime,
+                 int64_t p_MuteUntil) {
   const auto now = p_NotificationTime != 0 ? p_NotificationTime : p_Context.now;
-  return p_Context.chatForceMuted || p_Context.chat->IsMuteActive(now);
+  return p_Context.chatForceMuted ||
+         (p_MuteUntil == MuteUntilUnknown
+              ? p_Context.chat->IsMuteActive(now)
+              : IsMuteUntilActive(p_MuteUntil, now));
 }
 
 bool IsChatEligibleForNotification(const Context &p_Context,
-                                   int64_t p_NotificationTime) {
+                                   int64_t p_NotificationTime,
+                                   int64_t p_MuteUntil) {
   return p_Context.chat && !p_Context.chat->isArchived &&
-         (!IsChatMuted(p_Context, p_NotificationTime) ||
+         (!IsChatMuted(p_Context, p_NotificationTime, p_MuteUntil) ||
           p_Context.mutedNotifyUnread);
 }
 
@@ -28,9 +33,11 @@ bool IsAfterConnect(const Context &p_Context, int64_t p_Time) {
   return p_Context.connectTime && (p_Time > *p_Context.connectTime);
 }
 
-bool ShouldNotifyDesktop(const Context &p_Context, int64_t p_NotificationTime) {
+bool ShouldNotifyDesktop(const Context &p_Context, int64_t p_NotificationTime,
+                         int64_t p_MuteUntil) {
   if (!p_Context.desktopEnabled ||
-      (p_Context.whatsAppChat && IsChatMuted(p_Context, p_NotificationTime)))
+      (p_Context.hasSyncedChatMute &&
+       IsChatMuted(p_Context, p_NotificationTime, p_MuteUntil)))
     return false;
   if (!p_Context.terminalActive)
     return p_Context.desktopInactive;
@@ -54,7 +61,8 @@ UiNotificationPolicy::Effects UiNotificationPolicy::Evaluate(
     const Context &p_Context, const NewMessagesNotify &p_Batch,
     const std::vector<const ChatMessage *> &p_Inserted) {
   if (!p_Batch.success || p_Batch.cached || p_Batch.suppressNotification ||
-      !IsChatEligibleForNotification(p_Context, p_Batch.notificationTime))
+      !IsChatEligibleForNotification(p_Context, p_Batch.notificationTime,
+                                     p_Batch.notificationMuteUntil))
     return {};
   if (p_Context.chat->isUnread && !p_Context.notifyEveryUnread)
     return {};
@@ -73,7 +81,9 @@ UiNotificationPolicy::Effects UiNotificationPolicy::Evaluate(
   Effects effects;
   effects.bell =
       p_Context.terminalActive ? p_Context.bellActive : p_Context.bellInactive;
-  if (ShouldNotifyDesktop(p_Context, p_Batch.notificationTime)) {
+  if (!p_Batch.suppressDesktopNotification &&
+      ShouldNotifyDesktop(p_Context, p_Batch.notificationTime,
+                          p_Batch.notificationMuteUntil)) {
     const auto &body = candidate->notificationBody.empty()
                            ? candidate->text
                            : candidate->notificationBody;
@@ -86,10 +96,13 @@ UiNotificationPolicy::Effects
 UiNotificationPolicy::Evaluate(const Context &p_Context,
                                const NewMessageReactionsNotify &p_Reaction,
                                const ChatMessage *p_InMemoryTarget) {
-  if ((p_Reaction.liveReactionTime == 0) ||
+  if (p_Reaction.suppressDesktopNotification ||
+      (p_Reaction.liveReactionTime == 0) ||
       !IsAfterConnect(p_Context, p_Reaction.liveReactionTime) ||
-      !IsChatEligibleForNotification(p_Context, p_Reaction.notificationTime) ||
-      !ShouldNotifyDesktop(p_Context, p_Reaction.notificationTime))
+      !IsChatEligibleForNotification(p_Context, p_Reaction.notificationTime,
+                                     p_Reaction.notificationMuteUntil) ||
+      !ShouldNotifyDesktop(p_Context, p_Reaction.notificationTime,
+                           p_Reaction.notificationMuteUntil))
     return {};
 
   const auto &senders = p_Reaction.reactions.senderEmojis;

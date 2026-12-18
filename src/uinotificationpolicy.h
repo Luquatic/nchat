@@ -28,7 +28,7 @@ struct Context {
   bool desktopActiveNoncurrent = false;
   bool bellInactive = false;
   bool bellActive = false;
-  bool whatsAppChat = false;
+  bool hasSyncedChatMute = false;
   bool chatForceMuted = false;
   bool mutedNotifyUnread = false;
   bool notifyEveryUnread = false;

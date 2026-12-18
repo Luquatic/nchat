@@ -81,7 +81,10 @@ private:
     void ChatNavigationKeyHandler(wint_t p_Key);
     bool GetChatNavigationMuteTarget(UiChatListItem &p_Target, bool &p_Muted);
     bool GetChatMuteState(const UiChatListItem &p_Target, bool &p_Muted);
-    void SetChatMute(const UiChatListItem &p_Target, int32_t p_DurationSeconds);
+    void SetChatMute(const UiChatListItem &p_Target,
+                     SetChatMuteRequest::Choice p_Choice);
+    bool SupportsChatMute(const std::string &p_ProfileId,
+                          const std::string &p_ChatId);
     void CancelChatNavigation();
     bool GetChatNavigationFocused() const {
       return m_ChatNavigation.IsFocused();
@@ -164,6 +167,7 @@ private:
     std::unordered_map<std::string, std::shared_ptr<Protocol>> GetProtocols();
     bool Process();
     void ProcessTimers();
+    bool RefreshExpiredChatMutes(int64_t p_Now);
 
     void StoreChatInfo(const std::string &p_ProfileId, ChatInfo p_ChatInfo,
                        bool p_Cached = false);
@@ -480,6 +484,7 @@ public:
   void Init();
   void Cleanup();
   void ReinitView();
+  bool RefreshExpiredChatMutes(int64_t p_Now);
 
   void AddProtocol(std::shared_ptr<Protocol> p_Protocol);
   std::unordered_map<std::string, std::shared_ptr<Protocol>> GetProtocols();

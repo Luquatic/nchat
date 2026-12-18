@@ -14,13 +14,13 @@ package main
 // extern void WmNewContactsNotify(int p_ConnId, char* p_ChatId, char* p_Name, char* p_Phone, int p_IsSelf, int p_IsAlias, int p_Notify);
 // extern void WmNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsPinned, int p_IsArchived, int p_LastMessageTime);
 // extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
-// extern void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent, int p_IsRead, int p_IsEdited, int p_SortOffset, char* p_NotificationBody, int p_SuppressNotification);
+// extern void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent, int p_IsRead, int p_IsEdited, int p_SortOffset, char* p_NotificationBody, int64_t p_NotificationTime, int64_t p_MuteDeadline, int p_SuppressDesktop);
 // extern void WmNewStatusNotify(int p_ConnId, char* p_UserId, int p_IsOnline, int p_TimeSeen);
 // extern void WmNewTypingNotify(int p_ConnId, char* p_ChatId, char* p_UserId, int p_IsTyping);
 // extern void WmNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsRead);
 // extern void WmNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned);
 // extern void WmNewMessageFileNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_Action);
-// extern void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, int64_t p_LiveReactionTime);
+// extern void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, int64_t p_LiveReactionTime, int64_t p_NotificationTime, int64_t p_MuteDeadline, int p_SuppressDesktop);
 // extern void WmDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void WmDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 // extern void WmUpdateMuteNotify(int p_ConnId, char* p_ChatId, char* p_AlternateChatId, int64_t p_MuteUntil);
@@ -46,8 +46,17 @@ import "C"
 import (
 	"path/filepath"
 	"runtime"
+	"time"
 	"unsafe"
+
+	"go.mau.fi/whatsmeow/types"
 )
+
+//export CWmSupportsChatMute
+func CWmSupportsChatMute(chatID *C.char) int {
+	jid, err := types.ParseJID(C.GoString(chatID))
+	return BoolToInt(err == nil && isMuteChat(jid))
+}
 
 //export CWmInit
 func CWmInit(path *C.char, proxy *C.char, sendType int) int {
@@ -167,16 +176,16 @@ func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string) {
 }
 
 func CWmNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int, sortOffset int, notificationBody string) {
-	suppressNotification := sortOffset != SortOffsetLive
-	if !suppressNotification {
-		handler := GetHandler(connId)
-		suppressNotification = handler == nil || !handler.canNotifyForChat(chatId, int64(timeSent)*1000)
+	notificationTime := time.Now().UnixMilli()
+	deadline, suppressDesktop := muteUntilUnknown, false
+	if sortOffset == SortOffsetLive {
+		deadline, suppressDesktop = chatMuteForAlert(connId, chatId, int64(timeSent)*1000)
 	}
 	var body *C.char
 	if notificationBody != "" {
 		body = C.CString(notificationBody)
 	}
-	C.WmNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.int(timeSent), C.int(isRead), C.int(isEdited), C.int(sortOffset), body, C.int(BoolToInt(suppressNotification)))
+	C.WmNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.int(timeSent), C.int(isRead), C.int(isEdited), C.int(sortOffset), body, C.int64_t(notificationTime), C.int64_t(deadline), C.int(BoolToInt(suppressDesktop)))
 }
 
 func CWmNewStatusNotify(connId int, userId string, isOnline int, timeSeen int) {
@@ -200,12 +209,20 @@ func CWmNewMessageFileNotify(connId int, chatId string, msgId string, fileId str
 }
 
 func CWmNewMessageReactionNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, liveReactionTime int64) {
+	notificationTime := time.Now().UnixMilli()
+	deadline, suppressDesktop := muteUntilUnknown, false
 	if liveReactionTime != 0 {
-		if handler := GetHandler(connId); handler == nil || !handler.canNotifyForChat(chatId, liveReactionTime) {
-			liveReactionTime = 0
-		}
+		deadline, suppressDesktop = chatMuteForAlert(connId, chatId, liveReactionTime)
 	}
-	C.WmNewMessageReactionNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.int64_t(liveReactionTime))
+	C.WmNewMessageReactionNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.int64_t(liveReactionTime), C.int64_t(notificationTime), C.int64_t(deadline), C.int(BoolToInt(suppressDesktop)))
+}
+
+func chatMuteForAlert(connID int, chatID string, eventTime int64) (int64, bool) {
+	if handler := GetHandler(connID); handler != nil {
+		return handler.alertChatMute(chatID, eventTime, CWmUpdateMuteNotify)
+	}
+	jid, err := types.ParseJID(chatID)
+	return muteUntilUnknown, err == nil && isMuteChat(jid)
 }
 
 func CWmDeleteChatNotify(connId int, chatId string) {
