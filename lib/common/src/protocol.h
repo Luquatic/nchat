@@ -135,6 +135,14 @@ struct ContactInfo {
   bool isAlias = false; // only used by wmchat
 };
 
+// Mute deadlines are Unix milliseconds. Zero is an explicit unmute.
+constexpr int64_t MuteUntilUnknown = -2; // Legacy Boolean-only state.
+constexpr int64_t MuteUntilForever = -1;
+
+inline bool IsMuteUntilActive(int64_t p_MuteUntil, int64_t p_Now) {
+  return (p_MuteUntil == MuteUntilForever) || (p_MuteUntil > p_Now);
+}
+
 struct ChatInfo {
   std::string id;
   bool isUnread = false;
@@ -142,6 +150,7 @@ struct ChatInfo {
   bool isPinned = false;
   bool isArchived = false;
   int64_t lastMessageTime = -1;
+  int64_t muteUntil = MuteUntilUnknown;
 };
 
 enum FileStatus {
@@ -641,6 +650,8 @@ public:
   bool success = false;
   std::string chatId;
   bool isMuted = false;
+  int64_t muteUntil = MuteUntilUnknown;
+  std::string alternateChatId;
 };
 
 class ProtocolUiControlNotify : public ServiceMessage {

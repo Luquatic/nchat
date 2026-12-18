@@ -3013,16 +3013,12 @@ void UiModel::Impl::MessageHandler(
         std::static_pointer_cast<NewChatsNotify>(p_ServiceMessage);
     if (newChatsNotify->success) {
       LOG_TRACE("new chats %d", newChatsNotify->chatInfos.size());
-      for (auto &chatInfo : newChatsNotify->chatInfos) {
+      for (const auto &chatInfo : newChatsNotify->chatInfos) {
         LOG_TRACE("new chats %s", chatInfo.id.c_str());
         if (IsChatForceHidden(chatInfo.id))
           continue;
 
-        if (IsChatForceMuted(chatInfo.id)) {
-          chatInfo.isMuted = true;
-        }
-
-        m_ChatInfos[profileId][chatInfo.id] = chatInfo;
+        StoreChatInfo(profileId, chatInfo);
 
         if (chatInfo.isArchived)
           continue;
@@ -3277,7 +3273,7 @@ void UiModel::Impl::MessageHandler(
       const ChatInfo &chatInfo = createChatNotify->chatInfo;
       LOG_TRACE("chat created %s", chatInfo.id.c_str());
 
-      m_ChatInfos[profileId][chatInfo.id] = chatInfo;
+      StoreChatInfo(profileId, chatInfo);
       if (m_ChatSet[profileId].insert(chatInfo.id).second) {
         m_ChatVec.push_back(std::make_pair(profileId, chatInfo.id));
       }
@@ -3309,6 +3305,7 @@ void UiModel::Impl::MessageHandler(
       }
 
       m_ChatInfos[profileId].erase(chatId);
+      m_PendingChatMutes.erase({profileId, chatId});
 
       if ((m_CurrentChat.first == profileId) &&
           (m_CurrentChat.second == chatId)) {
@@ -3428,18 +3425,35 @@ void UiModel::Impl::MessageHandler(
   case UpdateMuteNotifyType: {
     std::shared_ptr<UpdateMuteNotify> updateMuteNotify =
         std::static_pointer_cast<UpdateMuteNotify>(p_ServiceMessage);
-    bool isMuted = updateMuteNotify->isMuted;
-    std::string chatId = updateMuteNotify->chatId;
-    LOG_TRACE("mute notify %s is %s", chatId.c_str(),
-              (isMuted ? "muted" : "unmuted"));
-    if (!m_ChatInfos[profileId].count(chatId))
+    if (!updateMuteNotify->success)
       break;
 
-    m_ChatInfos[profileId][chatId].isMuted = isMuted;
-    UpdateChatInfoLastMessageTime(profileId, chatId);
-    SortChats();
-    UpdateList();
-    UpdateStatus();
+    auto &chats = m_ChatInfos[profileId];
+    bool updated = false;
+    for (const auto &chatId :
+         {updateMuteNotify->chatId, updateMuteNotify->alternateChatId}) {
+      if (chatId.empty() || IsChatForceHidden(chatId))
+        continue;
+
+      const auto chat = chats.find(chatId);
+      if ((chat == chats.end()) || chat->second.id.empty()) {
+        if (updateMuteNotify->muteUntil != MuteUntilUnknown)
+          m_PendingChatMutes[{profileId, chatId}] = updateMuteNotify->muteUntil;
+        continue;
+      }
+
+      chat->second.muteUntil = updateMuteNotify->muteUntil;
+      chat->second.isMuted =
+          updateMuteNotify->isMuted || IsChatForceMuted(chatId);
+      UpdateChatInfoLastMessageTime(profileId, chatId);
+      updated = true;
+    }
+
+    if (updated) {
+      SortChats();
+      UpdateList();
+      UpdateStatus();
+    }
   } break;
 
   case UpdatePinNotifyType: {
@@ -3688,6 +3702,25 @@ void UiModel::Impl::SortChats() {
   }
 }
 
+void UiModel::Impl::StoreChatInfo(const std::string &p_ProfileId,
+                                 ChatInfo p_ChatInfo) {
+  ChatInfo &chat = m_ChatInfos[p_ProfileId][p_ChatInfo.id];
+  const auto pending = m_PendingChatMutes.find({p_ProfileId, p_ChatInfo.id});
+  if (pending != m_PendingChatMutes.end()) {
+    p_ChatInfo.muteUntil = pending->second;
+    m_PendingChatMutes.erase(pending);
+  } else if (p_ChatInfo.muteUntil == MuteUntilUnknown) {
+    // A Boolean-only cache/history snapshot must not replace a live setting.
+    p_ChatInfo.muteUntil = chat.muteUntil;
+  }
+
+  if (p_ChatInfo.muteUntil != MuteUntilUnknown)
+    p_ChatInfo.isMuted =
+        IsMuteUntilActive(p_ChatInfo.muteUntil, TimeUtil::GetCurrentTimeMSec());
+  p_ChatInfo.isMuted = p_ChatInfo.isMuted || IsChatForceMuted(p_ChatInfo.id);
+  chat = std::move(p_ChatInfo);
+}
+
 void UiModel::Impl::UpdateChatInfoLastMessageTime(
     const std::string &p_ProfileId, const std::string &p_ChatId) {
   const ChatMessage *lastMessage =
@@ -3748,6 +3781,7 @@ UiModel::Impl::GetNotificationContext(const std::string &p_ProfileId,
       UiConfig::GetBool("desktop_notify_active_noncurrent");
   context.bellInactive = UiConfig::GetBool("terminal_bell_inactive");
   context.bellActive = UiConfig::GetBool("terminal_bell_active");
+  context.whatsAppChat = StrUtil::GetProtocolName(p_ProfileId) == "WhatsAppMd";
   context.mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
   context.notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
   return context;

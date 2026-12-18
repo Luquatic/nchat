@@ -22,7 +22,8 @@ bool IsAfterConnect(const Context &p_Context, int64_t p_Time) {
 }
 
 bool ShouldNotifyDesktop(const Context &p_Context) {
-  if (!p_Context.desktopEnabled)
+  if (!p_Context.desktopEnabled ||
+      (p_Context.whatsAppChat && p_Context.chat->isMuted))
     return false;
   if (!p_Context.terminalActive)
     return p_Context.desktopInactive;

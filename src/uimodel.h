@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -160,6 +161,7 @@ private:
     bool Process();
     void ProcessTimers();
 
+    void StoreChatInfo(const std::string &p_ProfileId, ChatInfo p_ChatInfo);
     void UpdateChatInfoLastMessageTime(const std::string &p_ProfileId,
                                        const std::string &p_ChatId);
     void UpdateChatInfoIsUnread(const std::string &p_ProfileId,
@@ -352,6 +354,7 @@ private:
     std::vector<std::pair<std::string, std::string>> m_ChatVec;
     std::unordered_map<std::string, std::unordered_map<std::string, ChatInfo>>
         m_ChatInfos;
+    std::map<std::pair<std::string, std::string>, int64_t> m_PendingChatMutes;
     std::unordered_map<std::string,
                        std::unordered_map<std::string, ContactInfo>>
         m_ContactInfos;

@@ -1192,14 +1192,18 @@ void WmDeleteMessageNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
   free(p_MsgId);
 }
 
-void WmUpdateMuteNotify(int p_ConnId, char *p_ChatId, int p_IsMuted) {
+void WmUpdateMuteNotify(int p_ConnId, char *p_ChatId, char *p_AlternateChatId,
+                        int64_t p_MuteUntil) {
   WmChat *instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr) {
     std::shared_ptr<UpdateMuteNotify> updateMuteNotify =
         std::make_shared<UpdateMuteNotify>(instance->GetProfileId());
     updateMuteNotify->success = true;
     updateMuteNotify->chatId = std::string(p_ChatId);
-    updateMuteNotify->isMuted = p_IsMuted;
+    updateMuteNotify->alternateChatId = std::string(p_AlternateChatId);
+    updateMuteNotify->muteUntil = p_MuteUntil;
+    updateMuteNotify->isMuted =
+        IsMuteUntilActive(p_MuteUntil, TimeUtil::GetCurrentTimeMSec());
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest =
         std::make_shared<DeferNotifyRequest>();
@@ -1208,6 +1212,7 @@ void WmUpdateMuteNotify(int p_ConnId, char *p_ChatId, int p_IsMuted) {
   }
 
   free(p_ChatId);
+  free(p_AlternateChatId);
 }
 
 void WmUpdateArchivedNotify(int p_ConnId, char *p_ChatId, int p_IsArchived) {

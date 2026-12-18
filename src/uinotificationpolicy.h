@@ -27,6 +27,7 @@ struct Context {
   bool desktopActiveNoncurrent = false;
   bool bellInactive = false;
   bool bellActive = false;
+  bool whatsAppChat = false;
   bool mutedNotifyUnread = false;
   bool notifyEveryUnread = false;
   const std::function<std::string(const std::string &)> contactName;

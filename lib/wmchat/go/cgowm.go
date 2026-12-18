@@ -23,7 +23,7 @@ package main
 // extern void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, int64_t p_LiveReactionTime);
 // extern void WmDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void WmDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
-// extern void WmUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
+// extern void WmUpdateMuteNotify(int p_ConnId, char* p_ChatId, char* p_AlternateChatId, int64_t p_MuteUntil);
 // extern void WmUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived);
 // extern void WmUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, int p_TimePinned);
 // extern void WmReinit(int p_ConnId);
@@ -201,8 +201,8 @@ func CWmDeleteMessageNotify(connId int, chatId string, msgId string, isOutgoing 
 	C.WmDeleteMessageNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isOutgoing))
 }
 
-func CWmUpdateMuteNotify(connId int, chatId string, isMuted int) {
-	C.WmUpdateMuteNotify(C.int(connId), C.CString(chatId), C.int(isMuted))
+func CWmUpdateMuteNotify(connId int, chatId string, alternateChatId string, muteUntil int64) {
+	C.WmUpdateMuteNotify(C.int(connId), C.CString(chatId), C.CString(alternateChatId), C.int64_t(muteUntil))
 }
 
 func CWmUpdateArchivedNotify(connId int, chatId string, isArchived int) {

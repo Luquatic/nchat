@@ -245,6 +245,45 @@ void TestReactionProvenanceAndSettings() {
   state.context.chat = nullptr;
   ExpectSilent(notify());
 }
+
+void TestWhatsAppMuteNotificationEffects() {
+  NotificationContext state;
+  state.context.whatsAppChat = true;
+  auto batch = MessageBatch();
+  batch.chatId = "group";
+  auto &message = batch.chatMessages.front();
+  message.quotedId = "quoted-message";
+  message.text = "@you, a reply";
+  auto reaction = LiveReaction();
+  ChatMessage target;
+  target.text = "Coffee";
+
+  const auto notifyMessage = [&] {
+    return Evaluate(state.context, batch, {&message});
+  };
+  const auto notifyReaction = [&] {
+    return Evaluate(state.context, reaction, &target);
+  };
+
+  ExpectTrue(notifyMessage().desktop);
+  ExpectTrue(notifyMessage().bell);
+  ExpectTrue(notifyReaction().desktop);
+
+  state.chat.isMuted = true;
+  ExpectSilent(notifyMessage());
+  ExpectSilent(notifyReaction());
+  state.context.mutedNotifyUnread = true;
+  ExpectFalse(notifyMessage().desktop);
+  ExpectTrue(notifyMessage().bell);
+  ExpectSilent(notifyReaction());
+
+  state.chat.isMuted = false;
+  message.timeSent = 102;
+  reaction.liveReactionTime = 102;
+  ExpectTrue(notifyMessage().desktop);
+  ExpectTrue(notifyMessage().bell);
+  ExpectTrue(notifyReaction().desktop);
+}
 } // namespace
 
 int main() {
@@ -254,4 +293,5 @@ int main() {
   TestFocusAndDelivery();
   TestReactionTargetAndDelivery();
   TestReactionProvenanceAndSettings();
+  TestWhatsAppMuteNotificationEffects();
 }

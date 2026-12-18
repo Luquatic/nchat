@@ -116,6 +116,9 @@ var FileStatusDownloadFailed = 3
 var SortOffsetLive = -1
 var SortOffsetNone = -2
 
+// Keep in sync with MuteUntilForever in protocol.h.
+const muteUntilForever int64 = -1
+
 // keep in sync with enum Flag in status.h
 var FlagNone = 0
 var FlagOffline = (1 << 0)
@@ -1158,7 +1161,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 
 	case *events.Mute:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
-		handler.HandleMute(evt)
+		handler.HandleMute(evt, CWmUpdateMuteNotify)
 
 	case *events.Archive:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -1538,7 +1541,7 @@ func (handler *WmEventHandler) HandleDeleteChat(deleteChat *events.DeleteChat) {
 	CWmDeleteChatNotify(connId, chatId)
 }
 
-func (handler *WmEventHandler) HandleMute(mute *events.Mute) {
+func (handler *WmEventHandler) HandleMute(mute *events.Mute, notify func(int, string, string, int64)) {
 	connId := handler.connId
 	var client *whatsmeow.Client = GetClient(connId)
 	if client == nil {
@@ -1546,16 +1549,30 @@ func (handler *WmEventHandler) HandleMute(mute *events.Mute) {
 		return
 	}
 	chatId := GetChatId(client, &mute.JID, nil)
+	var alternateChatId string
+	if chatId != StrFromJid(mute.JID) {
+		// GetChatId resolved the event's LID to its phone-number JID.
+		alternateChatId = StrFromJid(mute.JID)
+	} else if mute.JID.Server == types.DefaultUserServer {
+		if lid, err := client.Store.LIDs.GetLIDForPN(context.TODO(), mute.JID); err == nil && !lid.IsEmpty() {
+			alternateChatId = StrFromJid(lid)
+		}
+	}
+
 	muteAction := mute.Action
 	if muteAction == nil {
-		LOG_WARNING(fmt.Sprintf("mute event missing mute action"))
+		LOG_WARNING("mute event missing mute action")
 		return
 	}
 
-	isMuted := muteAction.GetMuted()
-
-	LOG_TRACE(fmt.Sprintf("Call CWmUpdateMuteNotify %s %s", chatId, strconv.FormatBool(isMuted)))
-	CWmUpdateMuteNotify(connId, chatId, BoolToInt(isMuted))
+	var muteUntil int64
+	if muteAction.GetMuted() {
+		muteUntil = muteAction.GetMuteEndTimestamp()
+		if muteUntil < 0 {
+			muteUntil = muteUntilForever
+		}
+	}
+	notify(connId, chatId, alternateChatId, muteUntil)
 }
 
 func (handler *WmEventHandler) HandleArchive(archive *events.Archive) {
@@ -1732,9 +1749,11 @@ func UpdateNewsletterMute(connId int, newsletter *types.NewsletterMetadata) {
 	}
 
 	newsletterId := StrFromJid(newsletter.ID)
-	isMuted := (newsletter.ViewerMeta.Mute == types.NewsletterMuteOn)
-	LOG_TRACE(fmt.Sprintf("Call CWmUpdateMuteNotify %s %s", newsletterId, strconv.FormatBool(isMuted)))
-	CWmUpdateMuteNotify(connId, newsletterId, BoolToInt(isMuted))
+	var muteUntil int64
+	if newsletter.ViewerMeta.Mute == types.NewsletterMuteOn {
+		muteUntil = muteUntilForever
+	}
+	CWmUpdateMuteNotify(connId, newsletterId, "", muteUntil)
 }
 
 func GetContacts(connId int) {

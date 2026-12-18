@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
+	"reflect"
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -71,5 +76,58 @@ func TestIncomingEventTime(t *testing.T) {
 				t.Fatalf("timestamp = %d, want 0", got)
 			}
 		})
+	}
+}
+
+func TestInboundMuteBeforeChatIsKnown(t *testing.T) {
+	ctx := context.Background()
+	container, err := sqlstore.New(ctx, "sqlite3", "file::memory:?_foreign_keys=on", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = container.Close() })
+
+	pn := types.NewJID("123", types.DefaultUserServer)
+	lid := types.NewJID("456", types.HiddenUserServer)
+	group := types.NewJID("789", types.GroupServer)
+	if err := container.LIDMap.PutLIDMapping(ctx, lid, pn); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := WmEventHandler{connId: 17}
+	device := container.NewDevice()
+	device.LIDs = container.LIDMap
+	clients[handler.connId] = whatsmeow.NewClient(device, nil)
+	t.Cleanup(func() { delete(clients, handler.connId) })
+
+	type update struct {
+		connId    int
+		chatId    string
+		alternate string
+		muteUntil int64
+	}
+	var got []update
+	notify := func(connId int, chatId string, alternate string, muteUntil int64) {
+		got = append(got, update{connId, chatId, alternate, muteUntil})
+	}
+
+	timed := int64(1893456000123)
+	indefinite := int64(-1)
+	muted, unmuted := true, false
+	for _, event := range []*events.Mute{
+		{JID: lid, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &timed}},
+		{JID: group, Action: &waSyncAction.MuteAction{Muted: &muted, MuteEndTimestamp: &indefinite}},
+		{JID: pn, Action: &waSyncAction.MuteAction{Muted: &unmuted, MuteEndTimestamp: &timed}},
+	} {
+		handler.HandleMute(event, notify)
+	}
+
+	want := []update{
+		{17, "123@s.whatsapp.net", "456@lid", 1893456000123},
+		{17, "789@g.us", "", -1},
+		{17, "123@s.whatsapp.net", "456@lid", 0},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("mute updates = %#v, want %#v", got, want)
 	}
 }
