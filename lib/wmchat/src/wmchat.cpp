@@ -53,7 +53,8 @@ std::string WmChat::GetProfileDisplayName() const {
 bool WmChat::HasFeature(ProtocolFeature p_ProtocolFeature) const {
   static int customFeatures =
       FeatureEditMessagesWithinFifteenMins | FeatureAutoGetContactsOnLogin |
-      FeaturePinChat | FeatureArchiveChat | FeaturePresenceRequiresOnline;
+      FeaturePinChat | FeatureArchiveChat | FeaturePresenceRequiresOnline |
+      FeatureMuteChat;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -506,6 +507,21 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage) {
 
     CWmPinChat(m_ConnId, const_cast<char *>(chatId.c_str()), isPinned);
     Status::Clear(m_ProfileId, Status::FlagUpdating);
+  } break;
+
+  case SetChatMuteRequestType: {
+    const auto request =
+        std::static_pointer_cast<SetChatMuteRequest>(p_RequestMessage);
+    Status::Set(m_ProfileId, Status::FlagUpdating);
+    const int result = CWmSetChatMute(
+        m_ConnId, const_cast<char *>(request->chatId.c_str()),
+        request->durationSeconds);
+    Status::Clear(m_ProfileId, Status::FlagUpdating);
+    if (result != 0) {
+      auto notify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
+      notify->chatId = request->chatId;
+      CallMessageHandler(notify);
+    }
   } break;
 
   case SendTypingRequestType: {

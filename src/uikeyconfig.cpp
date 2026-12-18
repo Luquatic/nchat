@@ -344,7 +344,8 @@ void UiKeyConfig::ResolvePaneBindings(
     if (key == -1)
       continue;
     if (((binding == p_Defaults.at(action)) && existingKeys.count(key)) ||
-        ((action == "focus_composer") && listKeys.count(key))) {
+        ((action == "focus_composer") &&
+         (listKeys.count(key) || IsChatMuteKey(key)))) {
       LOG_WARNING("binding for '%s' conflicts with an existing action",
                   action.c_str());
       unavailablePaneBindings.insert(action);
@@ -372,6 +373,12 @@ std::string UiKeyConfig::GetStr(const std::string &p_Param) {
 
 int UiKeyConfig::GetKey(const std::string &p_Param) {
   return GetKeyCode(GetStr(p_Param));
+}
+
+bool UiKeyConfig::IsChatMuteKey(int p_Key) {
+  return (p_Key == GetKeyCode("KEY_CTRLM")) ||
+         (p_Key == GetKeyCode("KEY_RETURN")) ||
+         (p_Key == GetKeyCode("KEY_ENTER"));
 }
 
 std::string UiKeyConfig::GetKeyName(int p_KeyCode) {

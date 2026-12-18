@@ -18,6 +18,7 @@ public:
   static void Cleanup();
   static int GetColorPair(const std::string &p_Param); // ex: "top_color"
   static int GetListBorderColorPair(bool p_Focused);
+  static int GetOpaqueDialogColorPair();
   static bool HasColor(const std::string &p_Param); // ex: "list_color_selected"
   static int GetUserColorPair(const std::string &p_Param,
                               const std::string &p_UserId);

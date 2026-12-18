@@ -34,6 +34,7 @@
 #include "sysutil.h"
 #include "timeutil.h"
 #include "uichatlistdialog.h"
+#include "uichatmutedialog.h"
 #include "uiconfig.h"
 #include "uicontactlistdialog.h"
 #include "uicontroller.h"
@@ -932,6 +933,43 @@ void UiModel::Impl::OpenChatNavigationCandidate(bool p_RefreshCurrentChat) {
   if ((chat == m_CurrentChat) && !p_RefreshCurrentChat)
     return;
   GotoChat(chat);
+}
+
+bool UiModel::Impl::GetChatNavigationMuteTarget(UiChatListItem &p_Target,
+                                               bool &p_Muted) {
+  AnyUserKeyInput();
+  m_ChatNavigationPendingG = false;
+  if (!m_ChatNavigation.HasCandidate())
+    return false;
+
+  p_Target = m_ChatNavigation.GetCandidate();
+  return GetChatMuteState(p_Target, p_Muted);
+}
+
+bool UiModel::Impl::GetChatMuteState(const UiChatListItem &p_Target,
+                                     bool &p_Muted) {
+  if (!UiChatListItem::IsWhatsAppMuteChat(p_Target.profileId, p_Target.chatId) ||
+      !HasProtocolFeature(p_Target.profileId, FeatureMuteChat))
+    return false;
+
+  const auto profile = m_ChatInfos.find(p_Target.profileId);
+  if (profile == m_ChatInfos.end())
+    return false;
+
+  const auto chat = profile->second.find(p_Target.chatId);
+  if (chat == profile->second.end())
+    return false;
+
+  p_Muted = chat->second.IsMuteActive(TimeUtil::GetCurrentTimeMSec());
+  return true;
+}
+
+void UiModel::Impl::SetChatMute(const UiChatListItem &p_Target,
+                                int32_t p_DurationSeconds) {
+  auto request = std::make_shared<SetChatMuteRequest>();
+  request->chatId = p_Target.chatId;
+  request->durationSeconds = p_DurationSeconds;
+  SendProtocolRequest(p_Target.profileId, request);
 }
 
 std::vector<UiChatListItem> UiModel::Impl::GetChatNavigationVisibleItems() {
@@ -3427,8 +3465,12 @@ void UiModel::Impl::MessageHandler(
   case UpdateMuteNotifyType: {
     std::shared_ptr<UpdateMuteNotify> updateMuteNotify =
         std::static_pointer_cast<UpdateMuteNotify>(p_ServiceMessage);
-    if (!updateMuteNotify->success)
+    if (!updateMuteNotify->success) {
+      m_MuteFailedChatNames.insert(
+          GetContactName(profileId, updateMuteNotify->chatId) +
+          GetProfileSuffix(profileId));
       break;
+    }
 
     auto &chats = m_ChatInfos[profileId];
     bool updated = false;
@@ -4846,6 +4888,19 @@ std::string UiModel::Impl::TakeSendFailedText() {
          " failed to send. Draft text has been kept.";
 }
 
+std::string UiModel::Impl::TakeMuteFailedText() {
+  if (m_MuteFailedChatNames.empty())
+    return "";
+
+  const std::string names = StrUtil::Join(
+      std::vector<std::string>(m_MuteFailedChatNames.begin(),
+                               m_MuteFailedChatNames.end()),
+      ", ");
+  m_MuteFailedChatNames.clear();
+  return "WhatsApp could not confirm the mute change for " + names +
+         ". The list shows the last synced setting.";
+}
+
 std::string UiModel::Impl::EntryStrToSendStr(const std::wstring &p_EntryStr) {
   std::wstring wstr = p_EntryStr;
   wstr.erase(std::remove(wstr.begin(), wstr.end(), EMOJI_PAD), wstr.end());
@@ -5668,6 +5723,11 @@ void UiModel::KeyHandler(wint_t p_Key) {
         GetImpl().FocusChatNavigation();
         return;
       }
+      if (chatNavigationFocused && UiKeyConfig::IsChatMuteKey(p_Key)) {
+        lock.unlock();
+        OnKeyChatMute();
+        return;
+      }
       if (chatNavigationFocused && (p_Key == keyFocusComposer)) {
         GetImpl().AnyUserKeyInput();
         GetImpl().OpenChatNavigationCandidate(false /*p_RefreshCurrentChat*/);
@@ -5846,11 +5906,15 @@ bool UiModel::Process() {
 
   const bool rv = GetImpl().Process();
   const std::string sendFailedText = GetImpl().TakeSendFailedText();
+  const std::string muteFailedText = GetImpl().TakeMuteFailedText();
   lock.unlock();
 
   // Open modal dialog without model mutex held
   if (!sendFailedText.empty()) {
     MessageDialog("Warning", sendFailedText, 0.7, 6);
+  }
+  if (!muteFailedText.empty()) {
+    MessageDialog("Warning", muteFailedText, 0.7, 7);
   }
 
   return rv;
@@ -6172,6 +6236,42 @@ void UiModel::MarkReadLocked(const std::string &p_ProfileId,
 void UiModel::OnStatusUpdateLocked(uint32_t p_Status) {
   nc_assert(m_ModelMutex.owns_lock());
   GetImpl().OnStatusUpdate(p_Status);
+}
+
+void UiModel::OnKeyChatMute() {
+  UiChatListItem target;
+  bool wasMuted = false;
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    if (!GetImpl().GetChatNavigationMuteTarget(target, wasMuted))
+      return;
+  }
+
+  Draw();
+  int32_t durationSeconds = 0;
+  bool confirmed = false;
+  {
+    UiDialogParams params(this, "Mute: " + target.name, 36,
+                          wasMuted ? 3 : 5);
+    params.opaque = true;
+    UiChatMuteDialog dialog(params, wasMuted);
+    confirmed = dialog.Run(durationSeconds);
+  }
+  ReinitView();
+  if (!confirmed)
+    return;
+
+  {
+    std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    bool isMuted = false;
+    if (GetImpl().GetChatMuteState(target, isMuted) && (wasMuted == isMuted)) {
+      GetImpl().SetChatMute(target, durationSeconds);
+      return;
+    }
+  }
+  MessageDialog("Warning",
+                "The Chat or its mute state changed. Reopen the mute menu.",
+                0.7, 6);
 }
 
 void UiModel::OnKeyGotoChat() {

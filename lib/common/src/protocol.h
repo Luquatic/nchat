@@ -34,6 +34,7 @@ enum ProtocolFeature {
   FeaturePinMessage = (1 << 9),
   FeaturePresenceRequiresOnline = (1 << 10),
   FeatureOfflineSend = (1 << 11),
+  FeatureMuteChat = (1 << 12),
 };
 
 class Protocol {
@@ -125,6 +126,7 @@ enum MessageType {
   UpdateArchivedNotifyType,
   MoveChatNotifyType,
   ResetChatHistoryNotifyType,
+  SetChatMuteRequestType,
 };
 
 struct ContactInfo {
@@ -322,6 +324,13 @@ public:
   virtual MessageType GetMessageType() const { return PinChatRequestType; }
   std::string chatId;
   bool isPinned = false;
+};
+
+class SetChatMuteRequest : public RequestMessage {
+public:
+  virtual MessageType GetMessageType() const { return SetChatMuteRequestType; }
+  std::string chatId;
+  int32_t durationSeconds = 0; // 0 unmute, -1 indefinite.
 };
 
 class PinMessageRequest : public RequestMessage {

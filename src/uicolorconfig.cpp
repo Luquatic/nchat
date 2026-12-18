@@ -160,6 +160,14 @@ int UiColorConfig::GetListBorderColorPair(bool p_Focused) {
   return unfocusedPair;
 }
 
+int UiColorConfig::GetOpaqueDialogColorPair() {
+  if (!has_colors())
+    return 0;
+
+  static const int pair = InitColorPair("opaque dialog", "white", "black");
+  return pair;
+}
+
 int UiColorConfig::InitColorPair(const std::string &p_Name,
                                  const std::string &p_FgConfig,
                                  const std::string &p_BgConfig) {

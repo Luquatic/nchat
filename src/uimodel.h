@@ -79,6 +79,9 @@ private:
     void FocusChatNavigation();
     void OpenChatNavigationCandidate(bool p_RefreshCurrentChat);
     void ChatNavigationKeyHandler(wint_t p_Key);
+    bool GetChatNavigationMuteTarget(UiChatListItem &p_Target, bool &p_Muted);
+    bool GetChatMuteState(const UiChatListItem &p_Target, bool &p_Muted);
+    void SetChatMute(const UiChatListItem &p_Target, int32_t p_DurationSeconds);
     void CancelChatNavigation();
     bool GetChatNavigationFocused() const {
       return m_ChatNavigation.IsFocused();
@@ -147,6 +150,7 @@ private:
                             ProtocolFeature p_ProtocolFeature);
     std::string GetSendBlockedReason();
     std::string TakeSendFailedText();
+    std::string TakeMuteFailedText();
     std::map<std::string, std::string>
     ParseMentions(const std::string &p_ProfileId, const std::string &p_ChatId,
                   const std::string &p_Text);
@@ -391,6 +395,7 @@ private:
     };
     std::unordered_map<std::string, std::vector<PendingSend>> m_PendingSends;
     std::vector<std::string> m_SendFailedChatNames;
+    std::set<std::string> m_MuteFailedChatNames;
 
     std::unordered_map<std::string,
                        std::unordered_map<std::string, std::set<std::string>>>
@@ -590,6 +595,7 @@ private:
   }
 
   void OnKeyGotoChat();
+  void OnKeyChatMute();
   std::vector<std::string> SelectFile();
   void OnKeyTransfer();
   void OnKeySelectEmoji();

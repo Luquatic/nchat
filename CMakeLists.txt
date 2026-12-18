@@ -420,6 +420,8 @@ add_executable(nchat
   src/uichathistory.h
   src/uichatlistdialog.cpp
   src/uichatlistdialog.h
+  src/uichatmutedialog.cpp
+  src/uichatmutedialog.h
   src/uicolorconfig.cpp
   src/uicolorconfig.h
   src/uiconfig.cpp

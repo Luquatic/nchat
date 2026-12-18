@@ -1335,6 +1335,69 @@ func (handler *WmEventHandler) refreshChatMute(ctx context.Context, client *what
 	return nil
 }
 
+func (handler *WmEventHandler) changeChatMute(ctx context.Context, client *whatsmeow.Client, chatID string, durationSeconds int32,
+	send func(context.Context, appstate.PatchInfo) error, notify func(int, string, string, int64)) error {
+	jid, err := types.ParseJID(chatID)
+	if err != nil || jid.User == "" || !isMuteChat(jid) || durationSeconds < -1 {
+		return fmt.Errorf("invalid chat mute request")
+	}
+	readySince := handler.mutesReadySince.Load()
+	if readySince == 0 {
+		return fmt.Errorf("chat mute sync is not ready")
+	}
+
+	primary, alternate, err := muteChatJIDs(ctx, client, jid.ToNonAD())
+	if err != nil {
+		return err
+	}
+	settings, err := readChatMute(ctx, client, primary, alternate)
+	if err != nil {
+		return err
+	}
+	now := time.Now().Truncate(time.Millisecond)
+	mute := durationSeconds != 0
+	active := settings.MutedUntil.Equal(store.MutedForever) || settings.MutedUntil.After(now)
+	if active == mute {
+		return fmt.Errorf("chat mute state changed before the request")
+	}
+
+	target := primary
+	if !alternate.IsEmpty() {
+		target = alternate
+	}
+	var until int64
+	var deadline *int64
+	if durationSeconds == -1 {
+		until = muteUntilForever
+	} else if mute {
+		until = now.Add(time.Duration(durationSeconds) * time.Second).UnixMilli()
+		deadline = &until
+	}
+	patch := appstate.BuildMuteAbs(target, mute, deadline)
+	patch.Timestamp = now
+	if err := send(ctx, patch); err != nil {
+		return err
+	}
+
+	// SendAppState fetches the server patch into ChatSettings before returning,
+	// but dispatches its events asynchronously. Confirm the synced value, then
+	// use the same publication path as an inbound mute or reconnect.
+	handler.muteSyncMutex.Lock()
+	defer handler.muteSyncMutex.Unlock()
+	if handler.mutesReadySince.Load() != readySince {
+		return fmt.Errorf("connection changed before confirming chat mute")
+	}
+	settings, err = readChatMute(ctx, client, primary, alternate)
+	if err != nil {
+		return err
+	}
+	if settings.MuteUpdatedAt.Before(now) || muteDeadline(settings.MutedUntil) != until {
+		return fmt.Errorf("chat mute change was not confirmed by app state")
+	}
+	handler.publishChatMute(primary, alternate, muteDeadline(settings.MutedUntil), notify)
+	return nil
+}
+
 func readChatMute(ctx context.Context, client *whatsmeow.Client, primary, alternate types.JID) (types.LocalChatSettings, error) {
 	settings, err := client.Store.ChatSettings.GetChatSettings(ctx, primary)
 	if !alternate.IsEmpty() && err == nil {
@@ -4368,6 +4431,26 @@ func WmPinChat(connId int, chatId string, isPinned int) int {
 	}
 
 	LOG_TRACE(fmt.Sprintf("pin chat ok %s %t", chatId, pin))
+	return 0
+}
+
+func WmSetChatMute(connId int, chatID string, durationSeconds int32) int {
+	client, handler := GetClient(connId), GetHandler(connId)
+	if client == nil || handler == nil {
+		return -1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := handler.changeChatMute(ctx, client, chatID, durationSeconds, client.SendAppState, CWmUpdateMuteNotify)
+	if err != nil {
+		LOG_WARNING(fmt.Sprintf("change chat mute %s: %v", chatID, err))
+		// A connection that is not ready already has startup or reconnect
+		// reconciliation pending. Leave that fetch running.
+		if client.IsConnected() && handler.mutesReadySince.Load() != 0 {
+			handler.startMuteSync()
+		}
+		return -1
+	}
 	return 0
 }
 

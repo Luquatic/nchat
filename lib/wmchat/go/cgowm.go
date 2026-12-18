@@ -129,6 +129,11 @@ func CWmPinChat(connId int, chatId *C.char, isPinned int) int {
 	return WmPinChat(connId, C.GoString(chatId), isPinned)
 }
 
+//export CWmSetChatMute
+func CWmSetChatMute(connId int, chatId *C.char, durationSeconds int32) int {
+	return WmSetChatMute(connId, C.GoString(chatId), durationSeconds)
+}
+
 //export CWmSendTyping
 func CWmSendTyping(connId int, chatId *C.char, isTyping int) int {
 	return WmSendTyping(connId, C.GoString(chatId), isTyping)

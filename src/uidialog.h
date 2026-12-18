@@ -25,6 +25,7 @@ struct UiDialogParams {
   std::string title;
   float wReq = 0;
   float hReq = 0;
+  bool opaque = false;
 };
 
 class UiDialog {
@@ -54,6 +55,7 @@ private:
   std::string m_Title;
   float m_WReq = 0;
   float m_HReq = 0;
+  bool m_Opaque = false;
 
   std::string m_Footer;
 

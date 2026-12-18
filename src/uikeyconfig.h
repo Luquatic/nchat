@@ -22,6 +22,7 @@ public:
   static std::string GetStr(const std::string &p_Param);
   static int GetKey(const std::string &p_Param);
   static int GetKeyCode(const std::string &p_KeyName);
+  static bool IsChatMuteKey(int p_Key);
   static std::string GetKeyName(int p_KeyCode);
   static std::string GetKeySequence(int p_KeyCode);
   static std::vector<std::string> SplitKeyList(const std::string &p_KeyList);

@@ -170,7 +170,10 @@ void UiHelpView::Draw() {
     std::vector<std::wstring> helpItems;
     AppendHelpItem("focus_composer", p_Editing ? "BackToEdit" : "Open/Back",
                    helpItems);
-    AppendHelpItem("ok", p_Editing ? "BackToEdit" : "Open", helpItems);
+    helpItems.push_back(L"Ctrl-M Mute");
+    if (!UiKeyConfig::IsChatMuteKey(UiKeyConfig::GetKey("ok"))) {
+      AppendHelpItem("ok", p_Editing ? "BackToEdit" : "Open", helpItems);
+    }
     return helpItems;
   };
 

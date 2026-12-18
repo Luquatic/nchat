@@ -16,7 +16,7 @@
 
 UiDialog::UiDialog(const UiDialogParams &p_Params)
     : m_Model(p_Params.model), m_Title(p_Params.title), m_WReq(p_Params.wReq),
-      m_HReq(p_Params.hReq) {
+      m_HReq(p_Params.hReq), m_Opaque(p_Params.opaque) {
   UiKeyInput::CancelPastes();
   Init();
   curs_set(0);
@@ -33,6 +33,12 @@ void UiDialog::Init() {
   int screenH = m_Model->GetScreenHeight();
   int w = (m_WReq > 1.0f) ? m_WReq : (screenW * m_WReq);
   int h = (m_HReq > 1.0f) ? m_HReq : (screenH * m_HReq);
+  if (m_Opaque) {
+    w = std::min(w, screenW);
+    h = std::min(h, screenH);
+    if ((w < 5) || (h < 3))
+      return;
+  }
   int x = (screenW - w) / 2;
   int y = (screenH - h) / 3;
 
@@ -51,6 +57,8 @@ void UiDialog::Init() {
 void UiDialog::Cleanup() {
   delwin(m_Win);
   delwin(m_BorderWin);
+  m_Win = nullptr;
+  m_BorderWin = nullptr;
 }
 
 void UiDialog::SetFooter(const std::string &p_Footer) {
@@ -59,7 +67,12 @@ void UiDialog::SetFooter(const std::string &p_Footer) {
 }
 
 void UiDialog::DrawBorder() {
-  static int colorPair = UiColorConfig::GetColorPair("dialog_border_color");
+  if (!m_BorderWin)
+    return;
+
+  const int colorPair = m_Opaque
+                            ? UiColorConfig::GetOpaqueDialogColorPair()
+                            : UiColorConfig::GetColorPair("dialog_border_color");
   static int attribute = UiColorConfig::GetAttribute("dialog_attr");
 
   werase(m_BorderWin);

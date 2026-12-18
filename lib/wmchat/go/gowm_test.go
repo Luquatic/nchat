@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
@@ -16,6 +18,119 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
+
+func TestChangeChatMuteUsesSyncedAccountState(t *testing.T) {
+	ctx := context.Background()
+	container, err := sqlstore.New(ctx, "sqlite3", "file::memory:?_foreign_keys=on", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = container.Close() })
+	device := container.NewDevice()
+	deviceID := types.NewJID("555", types.DefaultUserServer)
+	device.ID = &deviceID
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{0}, AccountSignature: make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	client := whatsmeow.NewClient(device, nil)
+	handler := WmEventHandler{connId: 17}
+	handler.mutesReadySince.Store(time.Now().UnixMilli())
+	pn := types.NewJID("123", types.DefaultUserServer)
+	lid := types.NewJID("456", types.HiddenUserServer)
+	if err := container.LIDMap.PutLIDMapping(ctx, lid, pn); err != nil {
+		t.Fatal(err)
+	}
+
+	var published []int64
+	notify := func(connID int, chat, alias string, until int64) {
+		if connID != 17 || chat != pn.String() || alias != lid.String() {
+			t.Fatalf("wrong mute target: %d %q %q", connID, chat, alias)
+		}
+		published = append(published, until)
+	}
+	rejected := errors.New("patch rejected")
+	send := func(_ context.Context, patch appstate.PatchInfo) error {
+		if len(published) != 0 {
+			t.Fatal("mute published before sync")
+		}
+		if patch.Type != appstate.WAPatchRegularHigh || len(patch.Mutations) != 1 ||
+			!reflect.DeepEqual(patch.Mutations[0].Index, []string{"mute", lid.String()}) {
+			t.Fatalf("wrong account-state patch: %#v", patch)
+		}
+		return rejected
+	}
+	if err := handler.changeChatMute(ctx, client, pn.String(), 8*60*60, send, notify); !errors.Is(err, rejected) {
+		t.Fatalf("send error = %v, want %v", err, rejected)
+	}
+	if len(published) != 0 {
+		t.Fatal("rejected send published a mute")
+	}
+	if err := handler.changeChatMute(ctx, client, pn.String(), 8*60*60,
+		func(context.Context, appstate.PatchInfo) error { return nil }, notify); err == nil {
+		t.Fatal("an acknowledged send without synced state was treated as confirmed")
+	}
+	if len(published) != 0 {
+		t.Fatal("unconfirmed send published a mute")
+	}
+
+	var deadline int64
+	sync := func(ctx context.Context, patch appstate.PatchInfo) error {
+		action := patch.Mutations[0].Value.GetMuteAction()
+		if action.GetMuted() {
+			deadline = action.GetMuteEndTimestamp()
+			if deadline-patch.Timestamp.UnixMilli() != 28_800_000 {
+				t.Fatalf("unexpected 8-hour deadline: %d", deadline)
+			}
+			return device.ChatSettings.PutMutedUntil(ctx, lid, time.UnixMilli(deadline), patch.Timestamp)
+		}
+		if action.MuteEndTimestamp != nil {
+			t.Fatal("unmute patch carried a mute deadline")
+		}
+		return device.ChatSettings.PutMutedUntil(ctx, lid, time.Time{}, patch.Timestamp)
+	}
+	if err := handler.changeChatMute(ctx, client, pn.String(), 8*60*60, sync, notify); err != nil {
+		t.Fatal(err)
+	}
+	if err := handler.changeChatMute(ctx, client, pn.String(), -1,
+		func(context.Context, appstate.PatchInfo) error {
+			t.Fatal("active mute was replaced without an unmute")
+			return nil
+		}, notify); err == nil {
+		t.Fatal("active mute can only be unmuted")
+	}
+	if err := handler.changeChatMute(ctx, client, pn.String(), 0, sync, notify); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int64{deadline, 0}; !reflect.DeepEqual(published, want) {
+		t.Fatalf("published mute updates = %v, want %v", published, want)
+	}
+
+	group := types.NewJID("789", types.GroupServer)
+	if err := handler.changeChatMute(ctx, client, group.String(), -1,
+		func(ctx context.Context, patch appstate.PatchInfo) error {
+			mutation := patch.Mutations[0]
+			action := mutation.Value.GetMuteAction()
+			if !reflect.DeepEqual(mutation.Index, []string{"mute", group.String()}) ||
+				!action.GetMuted() || action.GetMuteEndTimestamp() != -1 {
+				t.Fatalf("wrong indefinite group mute: %v %v", mutation.Index, action)
+			}
+			return device.ChatSettings.PutMutedUntil(ctx, group, store.MutedForever, patch.Timestamp)
+		}, func(connID int, chat, alias string, until int64) {
+			if connID != 17 || chat != group.String() || alias != "" || until != -1 {
+				t.Fatalf("wrong confirmed group mute: %d %q %q %d", connID, chat, alias, until)
+			}
+			published = append(published, until)
+		}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int64{deadline, 0, -1}; !reflect.DeepEqual(published, want) {
+		t.Fatalf("published mute updates = %v, want %v", published, want)
+	}
+}
 
 func TestMediaNotificationBody(t *testing.T) {
 	caption, gifMIME, playback := "Caption stays in chat", "image/gif", true
