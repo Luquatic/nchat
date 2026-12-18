@@ -13,29 +13,25 @@
 
 std::shared_ptr<Config> DebugInfo::m_Config;
 
-void DebugInfo::Init()
-{
-  const std::map<std::string, std::string> defaultConfig =
-  {
-    { "version_used", "" },
+void DebugInfo::Init() {
+  const std::map<std::string, std::string> defaultConfig = {
+      {"version_used", ""},
   };
 
-  const std::string configPath(FileUtil::GetApplicationDir() + std::string("/debug.info"));
+  const std::string configPath(FileUtil::GetApplicationDir() +
+                               std::string("/debug.info"));
   m_Config.reset(new Config(configPath, defaultConfig));
 }
 
-void DebugInfo::Cleanup()
-{
+void DebugInfo::Cleanup() {
   m_Config->Save();
   m_Config.reset();
 }
 
-std::string DebugInfo::GetStr(const std::string& p_Param)
-{
+std::string DebugInfo::GetStr(const std::string &p_Param) {
   return m_Config->Get(p_Param);
 }
 
-void DebugInfo::SetStr(const std::string& p_Param, const std::string& p_Value)
-{
+void DebugInfo::SetStr(const std::string &p_Param, const std::string &p_Value) {
   m_Config->Set(p_Param, p_Value);
 }

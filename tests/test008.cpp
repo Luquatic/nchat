@@ -14,17 +14,14 @@
 
 #include "unittest.h"
 
-static UiChatListItem Item(const std::string& p_ChatId, const std::string& p_Name)
-{
-  return UiChatListItem{ "profile", p_ChatId, p_Name, "" };
+static UiChatListItem Item(const std::string &p_ChatId,
+                           const std::string &p_Name) {
+  return UiChatListItem{"profile", p_ChatId, p_Name, ""};
 }
 
-static void TestFuzzyRankingRewardsContiguousMatches()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("gapped", "a---b---c"),
-    Item("contiguous", "abc")
-  };
+static void TestFuzzyRankingRewardsContiguousMatches() {
+  const std::vector<UiChatListItem> items = {Item("gapped", "a---b---c"),
+                                             Item("contiguous", "abc")};
 
   const std::vector<UiChatListItem> ranked = UiChatFilter::Rank(items, L"abc");
 
@@ -32,24 +29,18 @@ static void TestFuzzyRankingRewardsContiguousMatches()
   unittest::ExpectEqual(std::string, ranked[0].chatId, "contiguous");
 }
 
-static void TestFuzzyRankingRewardsWordBoundaries()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("inside", "fizzbuzz"),
-    Item("boundary", "foo bar")
-  };
+static void TestFuzzyRankingRewardsWordBoundaries() {
+  const std::vector<UiChatListItem> items = {Item("inside", "fizzbuzz"),
+                                             Item("boundary", "foo bar")};
 
   const std::vector<UiChatListItem> ranked = UiChatFilter::Rank(items, L"fb");
 
   unittest::ExpectEqual(std::string, ranked[0].chatId, "boundary");
 }
 
-static void TestFuzzyRankingPreservesEqualScoreOrder()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("first", "zeta"),
-    Item("second", "zulu")
-  };
+static void TestFuzzyRankingPreservesEqualScoreOrder() {
+  const std::vector<UiChatListItem> items = {Item("first", "zeta"),
+                                             Item("second", "zulu")};
 
   const std::vector<UiChatListItem> ranked = UiChatFilter::Rank(items, L"z");
 
@@ -57,13 +48,10 @@ static void TestFuzzyRankingPreservesEqualScoreOrder()
   unittest::ExpectEqual(std::string, ranked[1].chatId, "second");
 }
 
-static void TestFuzzyRankingFoldsUnicodeAndRejectsNonMatches()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("match", "Elodie"),
-    Item("accented", "Élodie"),
-    Item("miss", "Alice")
-  };
+static void TestFuzzyRankingFoldsUnicodeAndRejectsNonMatches() {
+  const std::vector<UiChatListItem> items = {Item("match", "Elodie"),
+                                             Item("accented", "Élodie"),
+                                             Item("miss", "Alice")};
 
   const std::vector<UiChatListItem> ranked = UiChatFilter::Rank(items, L"elo");
 
@@ -72,12 +60,9 @@ static void TestFuzzyRankingFoldsUnicodeAndRejectsNonMatches()
   unittest::ExpectEqual(std::string, ranked[1].chatId, "accented");
 }
 
-static void TestEmptyQueryPreservesInputOrder()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("one", "Zulu"),
-    Item("two", "Alpha")
-  };
+static void TestEmptyQueryPreservesInputOrder() {
+  const std::vector<UiChatListItem> items = {Item("one", "Zulu"),
+                                             Item("two", "Alpha")};
 
   const std::vector<UiChatListItem> ranked = UiChatFilter::Rank(items, L"");
 
@@ -85,13 +70,9 @@ static void TestEmptyQueryPreservesInputOrder()
   unittest::ExpectEqual(std::string, ranked[1].chatId, "two");
 }
 
-static void TestNavigationMovesAndClamps()
-{
+static void TestNavigationMovesAndClamps() {
   const std::vector<UiChatListItem> items = {
-    Item("one", "One"),
-    Item("two", "Two"),
-    Item("three", "Three")
-  };
+      Item("one", "One"), Item("two", "Two"), Item("three", "Three")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "two");
@@ -101,12 +82,9 @@ static void TestNavigationMovesAndClamps()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "one");
 }
 
-static void TestNavigationFilterTransitions()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("alice", "Alice"),
-    Item("bob", "Bob")
-  };
+static void TestNavigationFilterTransitions() {
+  const std::vector<UiChatListItem> items = {Item("alice", "Alice"),
+                                             Item("bob", "Bob")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "alice");
@@ -127,9 +105,9 @@ static void TestNavigationFilterTransitions()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "bob");
 }
 
-static void TestNavigationAppendsPastedFilter()
-{
-  const std::vector<UiChatListItem> items = { Item("alice", "Alice"), Item("bob", "Bob") };
+static void TestNavigationAppendsPastedFilter() {
+  const std::vector<UiChatListItem> items = {Item("alice", "Alice"),
+                                             Item("bob", "Bob")};
   UiChatNavigation navigation;
   navigation.Focus(items, "profile", "alice");
   navigation.BeginFilter();
@@ -138,16 +116,11 @@ static void TestNavigationAppendsPastedFilter()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "bob");
 }
 
-static void TestNavigationRetainsCandidateAcrossReorder()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("one", "One"),
-    Item("two", "Two")
-  };
-  const std::vector<UiChatListItem> reordered = {
-    Item("two", "Two"),
-    Item("one", "One")
-  };
+static void TestNavigationRetainsCandidateAcrossReorder() {
+  const std::vector<UiChatListItem> items = {Item("one", "One"),
+                                             Item("two", "Two")};
+  const std::vector<UiChatListItem> reordered = {Item("two", "Two"),
+                                                 Item("one", "One")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "one");
@@ -157,17 +130,11 @@ static void TestNavigationRetainsCandidateAcrossReorder()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "two");
 }
 
-static void TestNavigationFallsBackWhenCandidateDisappears()
-{
+static void TestNavigationFallsBackWhenCandidateDisappears() {
   const std::vector<UiChatListItem> items = {
-    Item("one", "One"),
-    Item("two", "Two"),
-    Item("three", "Three")
-  };
-  const std::vector<UiChatListItem> removed = {
-    Item("one", "One"),
-    Item("three", "Three")
-  };
+      Item("one", "One"), Item("two", "Two"), Item("three", "Three")};
+  const std::vector<UiChatListItem> removed = {Item("one", "One"),
+                                               Item("three", "Three")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "one");
@@ -177,9 +144,8 @@ static void TestNavigationFallsBackWhenCandidateDisappears()
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "one");
 }
 
-static void TestNavigationHandlesNoMatches()
-{
-  const std::vector<UiChatListItem> items = { Item("one", "One") };
+static void TestNavigationHandlesNoMatches() {
+  const std::vector<UiChatListItem> items = {Item("one", "One")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "one");
@@ -190,12 +156,9 @@ static void TestNavigationHandlesNoMatches()
   unittest::ExpectEqual(size_t, navigation.GetVisibleItems().size(), 0);
 }
 
-static void TestEscapeUnwindsFilterThenFocus()
-{
-  const std::vector<UiChatListItem> items = {
-    Item("alice", "Alice"),
-    Item("bob", "Bob")
-  };
+static void TestEscapeUnwindsFilterThenFocus() {
+  const std::vector<UiChatListItem> items = {Item("alice", "Alice"),
+                                             Item("bob", "Bob")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "alice");
@@ -215,9 +178,8 @@ static void TestEscapeUnwindsFilterThenFocus()
   unittest::ExpectFalse(navigation.IsFocused());
 }
 
-static void TestCancelImmediatelyClearsTransientState()
-{
-  const std::vector<UiChatListItem> items = { Item("alice", "Alice") };
+static void TestCancelImmediatelyClearsTransientState() {
+  const std::vector<UiChatListItem> items = {Item("alice", "Alice")};
   UiChatNavigation navigation;
 
   navigation.Focus(items, "profile", "alice");
@@ -231,15 +193,13 @@ static void TestCancelImmediatelyClearsTransientState()
   unittest::ExpectEqual(std::wstring, navigation.GetQuery(), L"");
 }
 
-static void TestRemovedChatSelectionHandlesEmptyAndClamps()
-{
+static void TestRemovedChatSelectionHandlesEmptyAndClamps() {
   unittest::ExpectEqual(int, UiChatNavigation::ClampIndex(0, 2), -1);
   unittest::ExpectEqual(int, UiChatNavigation::ClampIndex(3, 5), 2);
   unittest::ExpectEqual(int, UiChatNavigation::ClampIndex(3, -1), 0);
 }
 
-static void TestListLayoutPreservesSidebarAndChatPane()
-{
+static void TestListLayoutPreservesSidebarAndChatPane() {
   unittest::ExpectEqual(int, UiListLayout::VisibleWidth(20, 14), 14);
   unittest::ExpectEqual(int, UiListLayout::VisibleWidth(10, 14), 8);
   unittest::ExpectEqual(int, UiListLayout::VisibleWidth(5, 14), 3);
@@ -247,11 +207,9 @@ static void TestListLayoutPreservesSidebarAndChatPane()
   unittest::ExpectEqual(int, UiListLayout::VisibleWidth(20, 2), 0);
 }
 
-int main()
-{
+int main() {
   int rv = 0;
-  try
-  {
+  try {
     TestFuzzyRankingRewardsContiguousMatches();
     TestFuzzyRankingRewardsWordBoundaries();
     TestFuzzyRankingPreservesEqualScoreOrder();
@@ -267,9 +225,7 @@ int main()
     TestCancelImmediatelyClearsTransientState();
     TestRemovedChatSelectionHandlesEmptyAndClamps();
     TestListLayoutPreservesSidebarAndChatPane();
-  }
-  catch (const std::exception& ex)
-  {
+  } catch (const std::exception &ex) {
     std::cout << "exception: " << ex.what() << std::endl;
     rv = 1;
   }

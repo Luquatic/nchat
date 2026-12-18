@@ -13,67 +13,71 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_UNORDERED_MULTIMAP_H_
 #define CEREAL_TEST_UNORDERED_MULTIMAP_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_unordered_multimap()
-{
+template <class IArchive, class OArchive>
+inline void test_unordered_multimap() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(int ii=0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     std::unordered_multimap<std::string, int> o_podunordered_multimap;
-    for(int j=0; j<100; ++j)
-    {
+    for (int j = 0; j < 100; ++j) {
       auto key = random_value<std::string>(gen);
       o_podunordered_multimap.insert({key, random_value<int>(gen)});
       o_podunordered_multimap.insert({key, random_value<int>(gen)});
     }
 
-    std::unordered_multimap<int, StructInternalSerialize> o_iserunordered_multimap;
-    for(int j=0; j<100; ++j)
-    {
+    std::unordered_multimap<int, StructInternalSerialize>
+        o_iserunordered_multimap;
+    for (int j = 0; j < 100; ++j) {
       auto key = random_value<int>(gen);
-      o_iserunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
-      o_iserunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
+      o_iserunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
+      o_iserunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
     }
 
     std::unordered_multimap<int, StructInternalSplit> o_isplunordered_multimap;
-    for(int j=0; j<100; ++j)
-    {
+    for (int j = 0; j < 100; ++j) {
       auto key = random_value<int>(gen);
-      o_isplunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
-      o_isplunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
+      o_isplunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
+      o_isplunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
     }
 
-    std::unordered_multimap<uint32_t, StructExternalSerialize> o_eserunordered_multimap;
-    for(int j=0; j<100; ++j)
-    {
+    std::unordered_multimap<uint32_t, StructExternalSerialize>
+        o_eserunordered_multimap;
+    for (int j = 0; j < 100; ++j) {
       auto key = random_value<uint32_t>(gen);
-      o_eserunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
-      o_eserunordered_multimap.insert({key, { random_value<int>(gen), random_value<int>(gen) }});
+      o_eserunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
+      o_eserunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
     }
 
-    std::unordered_multimap<int8_t, StructExternalSplit> o_esplunordered_multimap;
-    for(int j=0; j<100; ++j)
-    {
+    std::unordered_multimap<int8_t, StructExternalSplit>
+        o_esplunordered_multimap;
+    for (int j = 0; j < 100; ++j) {
       auto key = random_value<char>(gen);
-      o_esplunordered_multimap.insert({key,  { random_value<int>(gen), random_value<int>(gen) }});
-      o_esplunordered_multimap.insert({key,  { random_value<int>(gen), random_value<int>(gen) }});
+      o_esplunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
+      o_esplunordered_multimap.insert(
+          {key, {random_value<int>(gen), random_value<int>(gen)}});
     }
 
     std::ostringstream os;
@@ -88,10 +92,13 @@ void test_unordered_multimap()
     }
 
     std::unordered_multimap<std::string, int> i_podunordered_multimap;
-    std::unordered_multimap<int, StructInternalSerialize>   i_iserunordered_multimap;
-    std::unordered_multimap<int, StructInternalSplit>        i_isplunordered_multimap;
-    std::unordered_multimap<uint32_t, StructExternalSerialize> i_eserunordered_multimap;
-    std::unordered_multimap<int8_t, StructExternalSplit>       i_esplunordered_multimap;
+    std::unordered_multimap<int, StructInternalSerialize>
+        i_iserunordered_multimap;
+    std::unordered_multimap<int, StructInternalSplit> i_isplunordered_multimap;
+    std::unordered_multimap<uint32_t, StructExternalSerialize>
+        i_eserunordered_multimap;
+    std::unordered_multimap<int8_t, StructExternalSplit>
+        i_esplunordered_multimap;
 
     std::istringstream is(os.str());
     {
@@ -104,49 +111,44 @@ void test_unordered_multimap()
       iar(i_esplunordered_multimap);
     }
 
-    CHECK_EQ(i_podunordered_multimap.size(),  o_podunordered_multimap.size());
+    CHECK_EQ(i_podunordered_multimap.size(), o_podunordered_multimap.size());
     CHECK_EQ(i_iserunordered_multimap.size(), o_iserunordered_multimap.size());
     CHECK_EQ(i_isplunordered_multimap.size(), o_isplunordered_multimap.size());
     CHECK_EQ(i_eserunordered_multimap.size(), o_eserunordered_multimap.size());
     CHECK_EQ(i_esplunordered_multimap.size(), o_esplunordered_multimap.size());
 
-    for(auto const & p : i_podunordered_multimap)
-    {
+    for (auto const &p : i_podunordered_multimap) {
       size_t const bucket = o_podunordered_multimap.bucket(p.first);
-      auto bucket_begin   = o_podunordered_multimap.begin(bucket);
-      auto bucket_end     = o_podunordered_multimap.end(bucket);
+      auto bucket_begin = o_podunordered_multimap.begin(bucket);
+      auto bucket_end = o_podunordered_multimap.end(bucket);
       CHECK_NE(std::find(bucket_begin, bucket_end, p), bucket_end);
     }
 
-    for(auto const & p : i_iserunordered_multimap)
-    {
+    for (auto const &p : i_iserunordered_multimap) {
       size_t const bucket = o_iserunordered_multimap.bucket(p.first);
-      auto bucket_begin   = o_iserunordered_multimap.begin(bucket);
-      auto bucket_end     = o_iserunordered_multimap.end(bucket);
+      auto bucket_begin = o_iserunordered_multimap.begin(bucket);
+      auto bucket_end = o_iserunordered_multimap.end(bucket);
       CHECK_NE(std::find(bucket_begin, bucket_end, p), bucket_end);
     }
 
-    for(auto const & p : i_isplunordered_multimap)
-    {
+    for (auto const &p : i_isplunordered_multimap) {
       size_t const bucket = o_isplunordered_multimap.bucket(p.first);
-      auto bucket_begin   = o_isplunordered_multimap.begin(bucket);
-      auto bucket_end     = o_isplunordered_multimap.end(bucket);
+      auto bucket_begin = o_isplunordered_multimap.begin(bucket);
+      auto bucket_end = o_isplunordered_multimap.end(bucket);
       CHECK_NE(std::find(bucket_begin, bucket_end, p), bucket_end);
     }
 
-    for(auto const & p : i_eserunordered_multimap)
-    {
+    for (auto const &p : i_eserunordered_multimap) {
       size_t const bucket = o_eserunordered_multimap.bucket(p.first);
-      auto bucket_begin   = o_eserunordered_multimap.begin(bucket);
-      auto bucket_end     = o_eserunordered_multimap.end(bucket);
+      auto bucket_begin = o_eserunordered_multimap.begin(bucket);
+      auto bucket_end = o_eserunordered_multimap.end(bucket);
       CHECK_NE(std::find(bucket_begin, bucket_end, p), bucket_end);
     }
 
-    for(auto const & p : i_esplunordered_multimap)
-    {
+    for (auto const &p : i_esplunordered_multimap) {
       size_t const bucket = o_esplunordered_multimap.bucket(p.first);
-      auto bucket_begin   = o_esplunordered_multimap.begin(bucket);
-      auto bucket_end     = o_esplunordered_multimap.end(bucket);
+      auto bucket_begin = o_esplunordered_multimap.begin(bucket);
+      auto bucket_end = o_esplunordered_multimap.end(bucket);
       CHECK_NE(std::find(bucket_begin, bucket_end, p), bucket_end);
     }
   }

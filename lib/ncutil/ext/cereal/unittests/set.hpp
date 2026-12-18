@@ -13,48 +13,45 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_SET_H_
 #define CEREAL_TEST_SET_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_set()
-{
+template <class IArchive, class OArchive> inline void test_set() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(int ii=0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     std::set<int> o_podset;
-    for(int j=0; j<100; ++j)
+    for (int j = 0; j < 100; ++j)
       o_podset.insert(random_value<int>(gen));
 
     std::set<StructInternalSerialize> o_iserset;
-    for(int j=0; j<100; ++j)
-      o_iserset.insert({ random_value<int>(gen), random_value<int>(gen) });
+    for (int j = 0; j < 100; ++j)
+      o_iserset.insert({random_value<int>(gen), random_value<int>(gen)});
 
     std::set<StructInternalSplit> o_isplset;
-    for(int j=0; j<100; ++j)
-      o_isplset.insert({ random_value<int>(gen), random_value<int>(gen) });
+    for (int j = 0; j < 100; ++j)
+      o_isplset.insert({random_value<int>(gen), random_value<int>(gen)});
 
     std::set<StructExternalSerialize> o_eserset;
-    for(int j=0; j<100; ++j)
-      o_eserset.insert({ random_value<int>(gen), random_value<int>(gen) });
+    for (int j = 0; j < 100; ++j)
+      o_eserset.insert({random_value<int>(gen), random_value<int>(gen)});
 
     std::set<StructExternalSplit> o_esplset;
-    for(int j=0; j<100; ++j)
-      o_esplset.insert({ random_value<int>(gen), random_value<int>(gen) });
+    for (int j = 0; j < 100; ++j)
+      o_esplset.insert({random_value<int>(gen), random_value<int>(gen)});
 
     std::ostringstream os;
     {
@@ -68,10 +65,10 @@ void test_set()
     }
 
     std::set<int> i_podset;
-    std::set<StructInternalSerialize>   i_iserset;
-    std::set<StructInternalSplit>        i_isplset;
+    std::set<StructInternalSerialize> i_iserset;
+    std::set<StructInternalSplit> i_isplset;
     std::set<StructExternalSerialize> i_eserset;
-    std::set<StructExternalSplit>       i_esplset;
+    std::set<StructExternalSplit> i_esplset;
 
     std::istringstream is(os.str());
     {
@@ -84,7 +81,7 @@ void test_set()
       iar(i_esplset);
     }
 
-    check_collection(i_podset,  o_podset);
+    check_collection(i_podset, o_podset);
     check_collection(i_iserset, o_iserset);
     check_collection(i_isplset, o_isplset);
     check_collection(i_eserset, o_eserset);

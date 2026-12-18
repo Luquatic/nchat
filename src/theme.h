@@ -9,13 +9,13 @@
 
 #include <string>
 
-class Theme
-{
+class Theme {
 public:
-  static bool Install(const std::string& p_Name);
+  static bool Install(const std::string &p_Name);
 
 private:
-  static bool Select(size_t& p_Index);
-  static bool Find(const std::string& p_Name, size_t& p_Index);
-  static bool WriteConf(const std::string& p_Path, const unsigned char* p_Data, size_t p_Size);
+  static bool Select(size_t &p_Index);
+  static bool Find(const std::string &p_Name, size_t &p_Index);
+  static bool WriteConf(const std::string &p_Path, const unsigned char *p_Data,
+                        size_t p_Size);
 };

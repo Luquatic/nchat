@@ -16,8 +16,7 @@ class ServiceMessage;
 class UiController;
 class UiModel;
 
-class Ui
-{
+class Ui {
 public:
   Ui();
   virtual ~Ui();

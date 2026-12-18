@@ -14,26 +14,21 @@
 #include "uimodel.h"
 #include "uiview.h"
 
-UiDialog::UiDialog(const UiDialogParams& p_Params)
-  : m_Model(p_Params.model)
-  , m_Title(p_Params.title)
-  , m_WReq(p_Params.wReq)
-  , m_HReq(p_Params.hReq)
-{
+UiDialog::UiDialog(const UiDialogParams &p_Params)
+    : m_Model(p_Params.model), m_Title(p_Params.title), m_WReq(p_Params.wReq),
+      m_HReq(p_Params.hReq) {
   UiKeyInput::CancelPastes();
   Init();
   curs_set(0);
 }
 
-UiDialog::~UiDialog()
-{
+UiDialog::~UiDialog() {
   UiKeyInput::CancelPastes();
   Cleanup();
   curs_set(1);
 }
 
-void UiDialog::Init()
-{
+void UiDialog::Init() {
   int screenW = m_Model->GetScreenWidth();
   int screenH = m_Model->GetScreenHeight();
   int w = (m_WReq > 1.0f) ? m_WReq : (screenW * m_WReq);
@@ -53,20 +48,17 @@ void UiDialog::Init()
   m_Win = newwin(m_H, m_W, m_Y, m_X);
 }
 
-void UiDialog::Cleanup()
-{
+void UiDialog::Cleanup() {
   delwin(m_Win);
   delwin(m_BorderWin);
 }
 
-void UiDialog::SetFooter(const std::string& p_Footer)
-{
+void UiDialog::SetFooter(const std::string &p_Footer) {
   m_Footer = p_Footer;
   DrawBorder();
 }
 
-void UiDialog::DrawBorder()
-{
+void UiDialog::DrawBorder() {
   static int colorPair = UiColorConfig::GetColorPair("dialog_border_color");
   static int attribute = UiColorConfig::GetAttribute("dialog_attr");
 
@@ -77,13 +69,16 @@ void UiDialog::DrawBorder()
   wborder(m_BorderWin, 0, 0, 0, 0, 0, 0, 0, 0);
   const int maxTextWidth = m_W - 2;
 
-  std::wstring wtitle = L" " + StrUtil::TrimWString(StrUtil::ToWString(m_Title), maxTextWidth) + L" ";
+  std::wstring wtitle =
+      L" " + StrUtil::TrimWString(StrUtil::ToWString(m_Title), maxTextWidth) +
+      L" ";
   int titlex = std::max(0, (m_W - StrUtil::WStringWidth(wtitle)) / 2) + 2;
   UiDrawUtil::AddWStr(m_BorderWin, 0, titlex, wtitle, m_W);
 
-  if (!m_Footer.empty())
-  {
-    std::wstring wfooter = L" " + StrUtil::TrimWString(StrUtil::ToWString(m_Footer), maxTextWidth) + L" ";
+  if (!m_Footer.empty()) {
+    std::wstring wfooter =
+        L" " +
+        StrUtil::TrimWString(StrUtil::ToWString(m_Footer), maxTextWidth) + L" ";
     int footerx = std::max(0, (m_W - StrUtil::WStringWidth(wfooter)) / 2) + 2;
     UiDrawUtil::AddWStr(m_BorderWin, m_H + 1, footerx, wfooter, m_W);
   }

@@ -13,16 +13,16 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_USER_DATA_ADAPTERS_H_
 #define CEREAL_TEST_USER_DATA_ADAPTERS_H_
@@ -33,59 +33,45 @@
 
 struct SomeStruct {};
 
-struct UserData
-{
-  UserData( SomeStruct * pp, SomeStruct & r ) :
-    p(pp), ref(r) {}
+struct UserData {
+  UserData(SomeStruct *pp, SomeStruct &r) : p(pp), ref(r) {}
 
-  SomeStruct * p;
+  SomeStruct *p;
   std::reference_wrapper<SomeStruct> ref;
 };
 
-struct UserStruct
-{
-  UserStruct( std::int32_t i,
-              SomeStruct * pointer,
-              SomeStruct & reference ) :
-    i32( i ),
-    p( pointer ),
-    ref( reference )
-  { }
+struct UserStruct {
+  UserStruct(std::int32_t i, SomeStruct *pointer, SomeStruct &reference)
+      : i32(i), p(pointer), ref(reference) {}
 
-  UserStruct & operator=( UserStruct const & ) = delete;
+  UserStruct &operator=(UserStruct const &) = delete;
 
   std::int32_t i32;
-  SomeStruct const * p;
-  SomeStruct & ref;
+  SomeStruct const *p;
+  SomeStruct &ref;
+
+  template <class Archive> void serialize(Archive &ar) { ar(i32); }
 
   template <class Archive>
-  void serialize( Archive & ar )
-  {
-    ar( i32 );
-  }
-
-  template <class Archive>
-  static void load_and_construct( Archive & ar, cereal::construct<UserStruct> & construct )
-  {
+  static void load_and_construct(Archive &ar,
+                                 cereal::construct<UserStruct> &construct) {
     std::int32_t ii;
-    ar( ii );
-    auto & data = cereal::get_user_data<UserData>( ar );
-    construct( ii, data.p, data.ref.get() );
+    ar(ii);
+    auto &data = cereal::get_user_data<UserData>(ar);
+    construct(ii, data.p, data.ref.get());
   }
 };
 
-template <class IArchive, class OArchive> inline
-void test_user_data_adapters()
-{
+template <class IArchive, class OArchive>
+inline void test_user_data_adapters() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  auto rng = [&](){ return random_value<int>(gen); };
+  auto rng = [&]() { return random_value<int>(gen); };
 
-  for(int ii=0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     SomeStruct ss;
-    std::unique_ptr<UserStruct> o_ptr( new UserStruct( rng(), &ss, ss ) );
+    std::unique_ptr<UserStruct> o_ptr(new UserStruct(rng(), &ss, ss));
 
     std::ostringstream os;
     {
@@ -94,7 +80,7 @@ void test_user_data_adapters()
       oar(o_ptr);
     }
 
-    decltype( o_ptr  ) i_ptr;
+    decltype(o_ptr) i_ptr;
 
     std::istringstream is(os.str());
     {
@@ -104,15 +90,15 @@ void test_user_data_adapters()
       iar(i_ptr);
     }
 
-    CHECK_EQ( i_ptr->p, o_ptr->p );
-    CHECK_EQ( std::addressof(i_ptr->ref), std::addressof(o_ptr->ref) );
-    CHECK_EQ( i_ptr->i32, o_ptr->i32 );
+    CHECK_EQ(i_ptr->p, o_ptr->p);
+    CHECK_EQ(std::addressof(i_ptr->ref), std::addressof(o_ptr->ref));
+    CHECK_EQ(i_ptr->i32, o_ptr->i32);
 
     std::istringstream bad_is(os.str());
     {
       IArchive iar(bad_is);
 
-      CHECK_THROWS_AS( iar(i_ptr), ::cereal::Exception );
+      CHECK_THROWS_AS(iar(i_ptr), ::cereal::Exception);
     }
   }
 }

@@ -22,10 +22,8 @@
 #include "uitopview.h"
 #include "uiviewbase.h"
 
-UiView::UiView(UiModel* p_UiModel)
-  : m_UiModel(p_UiModel)
-  , m_ListWidth(UiConfig::GetNum("list_width"))
-{
+UiView::UiView(UiModel *p_UiModel)
+    : m_UiModel(p_UiModel), m_ListWidth(UiConfig::GetNum("list_width")) {
   m_EmojiEnabled = UiConfig::GetBool("emoji_enabled");
   m_HelpEnabled = UiConfig::GetBool("help_enabled");
   m_ListEnabled = UiConfig::GetBool("list_enabled");
@@ -34,8 +32,7 @@ UiView::UiView(UiModel* p_UiModel)
   m_EntryHeight = std::max(1, UiConfig::GetNum("entry_height"));
 }
 
-UiView::~UiView()
-{
+UiView::~UiView() {
   UiConfig::SetBool("emoji_enabled", m_EmojiEnabled);
   UiConfig::SetBool("help_enabled", m_HelpEnabled);
   UiConfig::SetBool("list_enabled", m_ListEnabled);
@@ -43,10 +40,8 @@ UiView::~UiView()
   UiConfig::SetNum("list_width", m_ListWidth);
 }
 
-void UiView::Init()
-{
-  if (m_UiHistoryView)
-  {
+void UiView::Init() {
+  if (m_UiHistoryView) {
     m_UiHistoryView.reset();
   }
   m_UiScreen = std::make_shared<UiScreen>();
@@ -119,73 +114,50 @@ void UiView::Init()
   }
 }
 
-void UiView::Draw()
-{
+void UiView::Draw() {
   m_UiTopView->Draw();
   m_UiHelpView->Draw();
   m_UiStatusView->Draw();
   m_UiListView->Draw();
   m_UiListBorderView->Draw();
   m_UiHistoryView->Draw();
-  const bool chatNavigationFocused = m_UiModel->GetChatNavigationFocusedLocked();
+  const bool chatNavigationFocused =
+      m_UiModel->GetChatNavigationFocusedLocked();
   m_UiEntryView->Draw();
   doupdate();
   curs_set(chatNavigationFocused ? 0 : 1);
 }
 
-void UiView::TerminalBell()
-{
+void UiView::TerminalBell() {
   LOG_DEBUG("bell");
   beep();
 }
 
-void UiView::SetEmojiEnabled(bool p_Enabled)
-{
-  m_EmojiEnabled = p_Enabled;
-}
+void UiView::SetEmojiEnabled(bool p_Enabled) { m_EmojiEnabled = p_Enabled; }
 
-bool UiView::GetEmojiEnabled()
-{
-  return m_EmojiEnabled;
-}
+bool UiView::GetEmojiEnabled() { return m_EmojiEnabled; }
 
-void UiView::SetTopEnabled(bool p_Enabled)
-{
-  m_TopEnabled = p_Enabled;
-}
+void UiView::SetTopEnabled(bool p_Enabled) { m_TopEnabled = p_Enabled; }
 
-bool UiView::GetTopEnabled()
-{
-  return m_TopEnabled;
-}
+bool UiView::GetTopEnabled() { return m_TopEnabled; }
 
-void UiView::SetHelpEnabled(bool p_Enabled)
-{
-  m_HelpEnabled = p_Enabled;
-}
+void UiView::SetHelpEnabled(bool p_Enabled) { m_HelpEnabled = p_Enabled; }
 
-bool UiView::GetHelpEnabled()
-{
-  return m_HelpEnabled;
-}
+bool UiView::GetHelpEnabled() { return m_HelpEnabled; }
 
-void UiView::SetListEnabled(bool p_Enabled)
-{
-  m_ListEnabled = p_Enabled;
-}
+void UiView::SetListEnabled(bool p_Enabled) { m_ListEnabled = p_Enabled; }
 
-bool UiView::GetListEnabled()
-{
-  return m_ListEnabled;
-}
+bool UiView::GetListEnabled() { return m_ListEnabled; }
 
-bool UiView::EnsureListVisible()
-{
-  if (IsListVisible()) return true;
+bool UiView::EnsureListVisible() {
+  if (IsListVisible())
+    return true;
 
-  const int requestedWidth = (m_ListWidth < UiListLayout::MinWidth) ?
-    UiListLayout::DefaultWidth : m_ListWidth;
-  if (GetVisibleListWidth(requestedWidth) == 0) return false;
+  const int requestedWidth = (m_ListWidth < UiListLayout::MinWidth)
+                                 ? UiListLayout::DefaultWidth
+                                 : m_ListWidth;
+  if (GetVisibleListWidth(requestedWidth) == 0)
+    return false;
 
   m_ListEnabled = true;
   m_ListWidth = requestedWidth;
@@ -193,85 +165,53 @@ bool UiView::EnsureListVisible()
   return IsListVisible();
 }
 
-int UiView::GetListHeight() const
-{
+int UiView::GetListHeight() const {
   return m_UiScreen->H() - m_UiTopView->H() - m_UiHelpView->H();
 }
 
-int UiView::GetVisibleListWidth(int p_RequestedWidth) const
-{
-  if (GetListHeight() < 3) return 0;
+int UiView::GetVisibleListWidth(int p_RequestedWidth) const {
+  if (GetListHeight() < 3)
+    return 0;
   return UiListLayout::VisibleWidth(m_UiScreen->W(), p_RequestedWidth);
 }
 
-bool UiView::IsListVisible()
-{
-  return m_UiListView && (m_UiListView->W() > 0);
-}
+bool UiView::IsListVisible() { return m_UiListView && (m_UiListView->W() > 0); }
 
-void UiView::SetListDirty(bool p_Dirty)
-{
+void UiView::SetListDirty(bool p_Dirty) {
   m_UiListView->SetDirty(p_Dirty);
   m_UiListBorderView->SetDirty(p_Dirty);
 }
 
-void UiView::SetStatusDirty(bool p_Dirty)
-{
-  m_UiStatusView->SetDirty(p_Dirty);
-}
+void UiView::SetStatusDirty(bool p_Dirty) { m_UiStatusView->SetDirty(p_Dirty); }
 
-void UiView::SetHistoryDirty(bool p_Dirty)
-{
+void UiView::SetHistoryDirty(bool p_Dirty) {
   m_UiHistoryView->SetDirty(p_Dirty);
 }
 
-void UiView::SetHelpDirty(bool p_Dirty)
-{
-  m_UiHelpView->SetDirty(p_Dirty);
-}
+void UiView::SetHelpDirty(bool p_Dirty) { m_UiHelpView->SetDirty(p_Dirty); }
 
-void UiView::SetEntryDirty(bool p_Dirty)
-{
-  m_UiEntryView->SetDirty(p_Dirty);
-}
+void UiView::SetEntryDirty(bool p_Dirty) { m_UiEntryView->SetDirty(p_Dirty); }
 
-int UiView::GetHistoryShowCount()
-{
+int UiView::GetHistoryShowCount() {
   return m_UiHistoryView->GetHistoryShowCount();
 }
 
-int UiView::GetHistoryLines()
-{
-  return m_UiHistoryView->H();
-}
+int UiView::GetHistoryLines() { return m_UiHistoryView->H(); }
 
-int UiView::GetEntryWidth()
-{
-  return m_UiEntryView->W();
-}
+int UiView::GetEntryWidth() { return m_UiEntryView->W(); }
 
-int UiView::GetScreenWidth()
-{
-  return m_UiScreen->W();
-}
+int UiView::GetScreenWidth() { return m_UiScreen->W(); }
 
-int UiView::GetScreenHeight()
-{
-  return m_UiScreen->H();
-}
+int UiView::GetScreenHeight() { return m_UiScreen->H(); }
 
-void UiView::DecreaseListWidth()
-{
-  if (m_ListWidth > 0)
-  {
+void UiView::DecreaseListWidth() {
+  if (m_ListWidth > 0) {
     --m_ListWidth;
   }
 }
 
-void UiView::IncreaseListWidth()
-{
-  if (m_ListWidth < (m_UiScreen->W() - 2))
-  {
+void UiView::IncreaseListWidth() {
+  if (m_ListWidth < (m_UiScreen->W() - 2)) {
     ++m_ListWidth;
   }
 }

@@ -9,20 +9,14 @@
 
 #include <ncurses.h>
 
-UiScreen::UiScreen()
-{
-  // Erase without flushing; the following view draws then only update changed cells, avoiding a blank-screen flicker
+UiScreen::UiScreen() {
+  // Erase without flushing; the following view draws then only update changed
+  // cells, avoiding a blank-screen flicker
   werase(stdscr);
   wnoutrefresh(stdscr);
   getmaxyx(stdscr, m_H, m_W);
 }
 
-int UiScreen::W()
-{
-  return m_W;
-}
+int UiScreen::W() { return m_W; }
 
-int UiScreen::H()
-{
-  return m_H;
-}
+int UiScreen::H() { return m_H; }

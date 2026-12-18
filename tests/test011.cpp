@@ -2,12 +2,12 @@
 #include "uireactionpreview.h"
 #include "unittest.h"
 
-int main()
-{
+int main() {
   ChatMessage target;
   target.isOutgoing = true;
   target.text = "I'll bring \"coffee\"";
-  unittest::ExpectEqual(std::string, UiReactionPreview(target, "👍🏽"), "Reacted 👍🏽 to \"I'll bring \"coffee\"\"");
+  unittest::ExpectEqual(std::string, UiReactionPreview(target, "👍🏽"),
+                        "Reacted 👍🏽 to \"I'll bring \"coffee\"\"");
   unittest::ExpectTrue(UiReactionPreview(target, "").empty());
   target.isOutgoing = false;
   unittest::ExpectTrue(UiReactionPreview(target, "👍🏽").empty());
@@ -16,5 +16,6 @@ int main()
   unittest::ExpectTrue(UiReactionPreview(target, "👍🏽").empty());
   target.isDeleted = false;
   target.text.clear();
-  unittest::ExpectEqual(std::string, UiReactionPreview(target, "❤️"), "Reacted ❤️ to your message");
+  unittest::ExpectEqual(std::string, UiReactionPreview(target, "❤️"),
+                        "Reacted ❤️ to your message");
 }

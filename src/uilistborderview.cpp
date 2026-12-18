@@ -12,19 +12,18 @@
 #include "uicolorconfig.h"
 #include "uimodel.h"
 
-UiListBorderView::UiListBorderView(const UiViewParams& p_Params)
-  : UiViewBase(p_Params)
-{
-}
+UiListBorderView::UiListBorderView(const UiViewParams &p_Params)
+    : UiViewBase(p_Params) {}
 
-void UiListBorderView::Draw()
-{
-  if (!m_Enabled || !m_Dirty) return;
+void UiListBorderView::Draw() {
+  if (!m_Enabled || !m_Dirty)
+    return;
   m_Dirty = false;
 
   curs_set(0);
 
-  const int colorPair = UiColorConfig::GetListBorderColorPair(m_Model->GetChatNavigationFocusedLocked());
+  const int colorPair = UiColorConfig::GetListBorderColorPair(
+      m_Model->GetChatNavigationFocusedLocked());
   static int attribute = UiColorConfig::GetAttribute("listborder_attr");
 
   werase(m_Win);

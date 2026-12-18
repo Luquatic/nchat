@@ -11,56 +11,45 @@
 #include "strutil.h"
 #include "uimodel.h"
 
-UiFileListDialog::UiFileListDialog(const UiDialogParams& p_Params, const std::string& p_CurrentDir)
-  : UiListDialog(p_Params, true /*p_ShadeHidden*/)
-  , m_CurrentDir(p_CurrentDir)
-{
+UiFileListDialog::UiFileListDialog(const UiDialogParams &p_Params,
+                                   const std::string &p_CurrentDir)
+    : UiListDialog(p_Params, true /*p_ShadeHidden*/),
+      m_CurrentDir(p_CurrentDir) {
   m_Model->SetFileListDialogActive(true);
   m_DirEntrys = FileUtil::ListPaths(m_CurrentDir);
   UpdateList();
 }
 
-UiFileListDialog::~UiFileListDialog()
-{
+UiFileListDialog::~UiFileListDialog() {
   m_Model->SetFileListDialogActive(false);
 }
 
-std::string UiFileListDialog::GetCurrentDir()
-{
-  return m_CurrentDir;
-}
+std::string UiFileListDialog::GetCurrentDir() { return m_CurrentDir; }
 
-std::string UiFileListDialog::GetSelectedPath()
-{
-  return m_SelectedPath;
-}
+std::string UiFileListDialog::GetSelectedPath() { return m_SelectedPath; }
 
-void UiFileListDialog::OnSelect()
-{
-  if (m_CurrentDirEntrys.size() == 0) return;
+void UiFileListDialog::OnSelect() {
+  if (m_CurrentDirEntrys.size() == 0)
+    return;
 
-  if (m_Index < (int)m_CurrentDirEntrys.size())
-  {
-    const DirEntry& dirEntry = *std::next(m_CurrentDirEntrys.begin(), m_Index);
-    if (dirEntry.IsDir())
-    {
+  if (m_Index < (int)m_CurrentDirEntrys.size()) {
+    const DirEntry &dirEntry = *std::next(m_CurrentDirEntrys.begin(), m_Index);
+    if (dirEntry.IsDir()) {
       m_CurrentDir = FileUtil::AbsolutePath(m_CurrentDir + "/" + dirEntry.name);
       m_DirEntrys = FileUtil::ListPaths(m_CurrentDir);
       m_FilterStr.clear();
       UpdateList();
       UpdateFooter();
-    }
-    else
-    {
-      m_SelectedPath = FileUtil::AbsolutePath(m_CurrentDir + "/" + dirEntry.name);
+    } else {
+      m_SelectedPath =
+          FileUtil::AbsolutePath(m_CurrentDir + "/" + dirEntry.name);
       m_Result = true;
       m_Running = false;
     }
   }
 }
 
-void UiFileListDialog::OnBack()
-{
+void UiFileListDialog::OnBack() {
   m_CurrentDir = FileUtil::AbsolutePath(m_CurrentDir + "/..");
   m_DirEntrys = FileUtil::ListPaths(m_CurrentDir);
   m_FilterStr.clear();
@@ -68,24 +57,17 @@ void UiFileListDialog::OnBack()
   UpdateFooter();
 }
 
-bool UiFileListDialog::OnTimer()
-{
-  return false;
-}
+bool UiFileListDialog::OnTimer() { return false; }
 
-void UiFileListDialog::UpdateList()
-{
-  if (m_FilterStr.empty())
-  {
+void UiFileListDialog::UpdateList() {
+  if (m_FilterStr.empty()) {
     m_CurrentDirEntrys = m_DirEntrys;
-  }
-  else
-  {
+  } else {
     m_CurrentDirEntrys.clear();
-    for (const auto& dirEntry : m_DirEntrys)
-    {
-      if (StrUtil::ToFold(dirEntry.name).find(StrUtil::ToFold(StrUtil::ToString(m_FilterStr))) != std::string::npos)
-      {
+    for (const auto &dirEntry : m_DirEntrys) {
+      if (StrUtil::ToFold(dirEntry.name)
+              .find(StrUtil::ToFold(StrUtil::ToString(m_FilterStr))) !=
+          std::string::npos) {
         m_CurrentDirEntrys.insert(dirEntry);
       }
     }
@@ -93,18 +75,14 @@ void UiFileListDialog::UpdateList()
 
   int maxNameLen = m_W - 9;
   m_Items.clear();
-  for (auto& dirEntry : m_CurrentDirEntrys)
-  {
+  for (auto &dirEntry : m_CurrentDirEntrys) {
     std::wstring name = StrUtil::ToWString(dirEntry.name);
     name = StrUtil::TrimPadWString(name, maxNameLen);
 
     // add 9 chars for dir / filesize
-    if (dirEntry.IsDir())
-    {
+    if (dirEntry.IsDir()) {
       name += L"    (dir)";
-    }
-    else
-    {
+    } else {
       // max 7 - ex: "1234 KB"
       std::string size = FileUtil::GetSuffixedSize(dirEntry.size);
       size = std::string(7 - size.size(), ' ') + size;

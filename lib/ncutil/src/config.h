@@ -11,20 +11,20 @@
 #include <map>
 #include <string>
 
-class Config
-{
+class Config {
 public:
   Config();
-  Config(const std::string& p_Path, const std::map<std::string, std::string>& p_Default);
+  Config(const std::string &p_Path,
+         const std::map<std::string, std::string> &p_Default);
   virtual ~Config();
 
-  void Load(const std::string& p_Path);
+  void Load(const std::string &p_Path);
   void Save() const;
-  void Save(const std::string& p_Path) const;
-  std::string Get(const std::string& p_Param) const;
-  void Set(const std::string& p_Param, const std::string& p_Value);
-  void Delete(const std::string& p_Param);
-  bool Exist(const std::string& p_Param);
+  void Save(const std::string &p_Path) const;
+  std::string Get(const std::string &p_Param) const;
+  void Set(const std::string &p_Param, const std::string &p_Value);
+  void Delete(const std::string &p_Param);
+  bool Exist(const std::string &p_Param);
   std::map<std::string, std::string> GetMap() const;
 
 private:

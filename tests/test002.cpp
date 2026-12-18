@@ -23,22 +23,19 @@ typedef std::map<std::string, std::string> ConfigMap;
 
 static const std::string s_Path = "test002.conf";
 
-static const ConfigMap s_Default =
-{
-  { "alpha", "1" },
-  { "beta", "2" },
+static const ConfigMap s_Default = {
+    {"alpha", "1"},
+    {"beta", "2"},
 };
 
-static void WriteFile(const std::string& p_Path, const std::string& p_Str)
-{
+static void WriteFile(const std::string &p_Path, const std::string &p_Str) {
   std::ofstream stream;
   stream.open(p_Path, std::ios::binary);
   stream << p_Str;
   stream.close();
 }
 
-static std::string ReadFile(const std::string& p_Path)
-{
+static std::string ReadFile(const std::string &p_Path) {
   std::ifstream stream;
   stream.open(p_Path, std::ios::binary);
   std::stringstream ss;
@@ -49,12 +46,11 @@ static std::string ReadFile(const std::string& p_Path)
 // Ages the file by the specified number of seconds, rather than waiting for
 // wall clock time to pass, so that the test is fast and deterministic also on
 // file systems with coarse timestamp granularity.
-static void AgeFile(const std::string& p_Path, int p_Seconds)
-{
-  struct stat st { };
+static void AgeFile(const std::string &p_Path, int p_Seconds) {
+  struct stat st{};
   unittest::ExpectEqual(int, stat(p_Path.c_str(), &st), 0);
 
-  struct timeval times[2] { };
+  struct timeval times[2]{};
 #if defined(__APPLE__)
   times[0].tv_sec = st.st_atimespec.tv_sec;
   times[1].tv_sec = st.st_mtimespec.tv_sec - p_Seconds;
@@ -66,13 +62,9 @@ static void AgeFile(const std::string& p_Path, int p_Seconds)
   unittest::ExpectEqual(int, utimes(p_Path.c_str(), times), 0);
 }
 
-static void Cleanup()
-{
-  remove(s_Path.c_str());
-}
+static void Cleanup() { remove(s_Path.c_str()); }
 
-static void TestCreateDefault()
-{
+static void TestCreateDefault() {
   Cleanup();
 
   Config config(s_Path, s_Default);
@@ -80,7 +72,7 @@ static void TestCreateDefault()
   unittest::ExpectEqual(std::string, config.Get("beta"), "2");
 
   // a missing file is created on load, readable by the owner only
-  struct stat st { };
+  struct stat st{};
   unittest::ExpectEqual(int, stat(s_Path.c_str(), &st), 0);
   unittest::ExpectEqual(int, (int)(st.st_mode & 0777), 0600);
   unittest::ExpectEqual(std::string, ReadFile(s_Path), "alpha=1\nbeta=2\n");
@@ -88,8 +80,7 @@ static void TestCreateDefault()
   Cleanup();
 }
 
-static void TestAccessors()
-{
+static void TestAccessors() {
   Cleanup();
 
   Config config(s_Path, s_Default);
@@ -108,17 +99,15 @@ static void TestAccessors()
   Cleanup();
 }
 
-static void TestParse()
-{
+static void TestParse() {
   Cleanup();
 
   // comments, blank lines and surrounding whitespace are ignored, and params
   // not present in the default map are dropped
-  WriteFile(s_Path,
-            "# comment\n"
-            "\n"
-            "  alpha  =  11  \n"
-            "gamma=3\n");
+  WriteFile(s_Path, "# comment\n"
+                    "\n"
+                    "  alpha  =  11  \n"
+                    "gamma=3\n");
 
   Config config(s_Path, s_Default);
   unittest::ExpectEqual(std::string, config.Get("alpha"), "11");
@@ -128,8 +117,7 @@ static void TestParse()
   Cleanup();
 }
 
-static void TestSaveRoundTrip()
-{
+static void TestSaveRoundTrip() {
   Cleanup();
 
   {
@@ -145,8 +133,7 @@ static void TestSaveRoundTrip()
   Cleanup();
 }
 
-static void TestSaveUnmodified()
-{
+static void TestSaveUnmodified() {
   Cleanup();
 
   Config config(s_Path, s_Default);
@@ -159,8 +146,7 @@ static void TestSaveUnmodified()
   Cleanup();
 }
 
-static void TestSkipSaveExternallyModified()
-{
+static void TestSkipSaveExternallyModified() {
   Cleanup();
 
   WriteFile(s_Path, "# hand written header\nalpha=5\n");
@@ -182,8 +168,7 @@ static void TestSkipSaveExternallyModified()
   Cleanup();
 }
 
-static void TestSkipSaveDeleted()
-{
+static void TestSkipSaveDeleted() {
   Cleanup();
 
   Config config(s_Path, s_Default);
@@ -193,19 +178,18 @@ static void TestSkipSaveDeleted()
   Cleanup();
   config.Save();
 
-  struct stat st { };
+  struct stat st{};
   unittest::ExpectEqual(int, stat(s_Path.c_str(), &st), -1);
 }
 
-static void TestSaveEpochModTime()
-{
+static void TestSaveEpochModTime() {
   Cleanup();
 
   WriteFile(s_Path, "alpha=5\n");
 
   // a file timestamped at the epoch must still be guarded, i.e. the mod time
   // sentinel must not collide with a valid timestamp
-  struct timeval times[2] { };
+  struct timeval times[2]{};
   unittest::ExpectEqual(int, utimes(s_Path.c_str(), times), 0);
 
   Config config(s_Path, s_Default);
@@ -221,8 +205,7 @@ static void TestSaveEpochModTime()
   Cleanup();
 }
 
-static void TestSaveOtherPath()
-{
+static void TestSaveOtherPath() {
   Cleanup();
 
   const std::string otherPath = "test002-other.conf";
@@ -245,12 +228,10 @@ static void TestSaveOtherPath()
   Cleanup();
 }
 
-int main()
-{
+int main() {
   int rv = 0;
 
-  try
-  {
+  try {
     TestCreateDefault();
     TestAccessors();
     TestParse();
@@ -260,9 +241,7 @@ int main()
     TestSkipSaveDeleted();
     TestSaveEpochModTime();
     TestSaveOtherPath();
-  }
-  catch (const std::exception& ex)
-  {
+  } catch (const std::exception &ex) {
     std::cout << "exception: " << ex.what() << std::endl;
     rv = 1;
   }

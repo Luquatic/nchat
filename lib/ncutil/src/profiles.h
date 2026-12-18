@@ -7,8 +7,7 @@
 
 #pragma once
 
-class Profiles
-{
+class Profiles {
 public:
   static void Init();
   static void Cleanup();

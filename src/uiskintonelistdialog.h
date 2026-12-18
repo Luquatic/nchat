@@ -12,10 +12,9 @@
 #include "emojiutil.h"
 #include "uilistdialog.h"
 
-class UiSkinToneListDialog : public UiListDialog
-{
+class UiSkinToneListDialog : public UiListDialog {
 public:
-  UiSkinToneListDialog(const UiDialogParams& p_Params, EmojiSkinTone p_Tone);
+  UiSkinToneListDialog(const UiDialogParams &p_Params, EmojiSkinTone p_Tone);
   virtual ~UiSkinToneListDialog();
 
   EmojiSkinTone GetSelectedTone();

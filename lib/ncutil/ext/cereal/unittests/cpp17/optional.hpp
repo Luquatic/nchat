@@ -13,16 +13,16 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_CPP17_OPTIONAL_H_
 #define CEREAL_TEST_CPP17_OPTIONAL_H_
@@ -31,9 +31,7 @@
 #ifdef CEREAL_HAS_CPP17
 #include <cereal/types/optional.hpp>
 
-template <class IArchive, class OArchive> inline
-void test_std_optional()
-{
+template <class IArchive, class OArchive> inline void test_std_optional() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
@@ -43,7 +41,9 @@ void test_std_optional()
   std::optional<int> o_o4 = std::nullopt;
   std::optional<double> o_o5 = std::nullopt;
   std::optional<std::string> o_o6 = std::nullopt;
-  std::optional<std::optional<long>> o_o7 = std::make_optional<std::optional<long>>( std::make_optional<long>( random_value<long>(gen) ) );
+  std::optional<std::optional<long>> o_o7 =
+      std::make_optional<std::optional<long>>(
+          std::make_optional<long>(random_value<long>(gen)));
 
   std::ostringstream os;
   {
@@ -79,13 +79,13 @@ void test_std_optional()
     iar(i_o7);
   }
 
-  CHECK_EQ( *i_o1, *o_o1 );
-  CHECK_EQ( *i_o2, doctest::Approx(*o_o2).epsilon(1e-5) );
-  CHECK_EQ( *i_o3, *o_o3 );
-  CHECK_EQ( i_o4.has_value(), o_o4.has_value() );
-  CHECK_EQ( i_o5.has_value(), o_o5.has_value() );
-  CHECK_EQ( i_o6.has_value(), o_o6.has_value() );
-  CHECK_EQ( **i_o7, **o_o7 );
+  CHECK_EQ(*i_o1, *o_o1);
+  CHECK_EQ(*i_o2, doctest::Approx(*o_o2).epsilon(1e-5));
+  CHECK_EQ(*i_o3, *o_o3);
+  CHECK_EQ(i_o4.has_value(), o_o4.has_value());
+  CHECK_EQ(i_o5.has_value(), o_o5.has_value());
+  CHECK_EQ(i_o6.has_value(), o_o6.has_value());
+  CHECK_EQ(**i_o7, **o_o7);
 }
 
 #endif // CEREAL_HAS_CPP17

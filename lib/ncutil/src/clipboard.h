@@ -9,12 +9,11 @@
 
 #include <string>
 
-class Clipboard
-{
+class Clipboard {
 public:
-  static void SetText(const std::string& p_Text);
+  static void SetText(const std::string &p_Text);
   static std::string GetText();
 
   static bool HasImage();
-  static bool GetImage(const std::string& p_Path);
+  static bool GetImage(const std::string &p_Path);
 };

@@ -12,10 +12,9 @@
 
 #include "uidialog.h"
 
-class UiListDialog : public UiDialog
-{
+class UiListDialog : public UiDialog {
 public:
-  UiListDialog(const UiDialogParams& p_Params, bool p_ShadeHidden);
+  UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden);
   virtual ~UiListDialog();
 
   bool Run();

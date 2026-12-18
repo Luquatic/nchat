@@ -13,30 +13,27 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_BASIC_STRING_H_
 #define CEREAL_TEST_BASIC_STRING_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_string_basic()
-{
+template <class IArchive, class OArchive> inline void test_string_basic() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(size_t i=0; i<100; ++i)
-  {
-    std::basic_string<char> o_string  = random_basic_string<char>(gen);
+  for (size_t i = 0; i < 100; ++i) {
+    std::basic_string<char> o_string = random_basic_string<char>(gen);
     std::basic_string<char> o_string2 = "";
     std::basic_string<char> o_string3;
 
@@ -67,18 +64,17 @@ void test_string_basic()
   }
 }
 
-template <class IArchive, class OArchive> inline
-void test_string_all()
-{
+template <class IArchive, class OArchive> inline void test_string_all() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(size_t i=0; i<100; ++i)
-  {
-    std::basic_string<char> o_string        = random_basic_string<char>(gen);
-    std::basic_string<wchar_t> o_wstring    = random_basic_string<wchar_t>(gen);
-    std::basic_string<char16_t> o_u16string = random_basic_string<char16_t>(gen);
-    std::basic_string<char32_t> o_u32string = random_basic_string<char32_t>(gen);
+  for (size_t i = 0; i < 100; ++i) {
+    std::basic_string<char> o_string = random_basic_string<char>(gen);
+    std::basic_string<wchar_t> o_wstring = random_basic_string<wchar_t>(gen);
+    std::basic_string<char16_t> o_u16string =
+        random_basic_string<char16_t>(gen);
+    std::basic_string<char32_t> o_u32string =
+        random_basic_string<char32_t>(gen);
 
     std::ostringstream os;
     {
@@ -105,9 +101,9 @@ void test_string_all()
     }
 
     CHECK_EQ(i_string, o_string);
-    check_collection( i_wstring, o_wstring );
-    check_collection( i_u16string, o_u16string );
-    check_collection( i_u32string, o_u32string );
+    check_collection(i_wstring, o_wstring);
+    check_collection(i_u16string, o_u16string);
+    check_collection(i_u32string, o_u32string);
   }
 }
 

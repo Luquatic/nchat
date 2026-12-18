@@ -21,8 +21,7 @@
 
 // #define USE_KEY_CONFIG 1
 
-void UiKeyDump::Run()
-{
+void UiKeyDump::Run() {
   UiConfig::Init();
   printf("\033[?1004h");
   UiKeyInput::EnableMetaSendsEsc();
@@ -46,8 +45,7 @@ void UiKeyDump::Run()
 #ifdef USE_KEY_CONFIG
   std::map<std::string, std::string> keyParams = UiKeyConfig::GetMap();
   std::map<wint_t, std::string> codeConfig;
-  for (auto& keyParam : keyParams)
-  {
+  for (auto &keyParam : keyParams) {
     std::string param = keyParam.first;
     wint_t key = UiKeyConfig::GetKey(param);
     codeConfig[key] = param;
@@ -55,24 +53,21 @@ void UiKeyDump::Run()
 #endif
 
   bool running = true;
-  while (running)
-  {
+  while (running) {
     fd_set fds;
     FD_ZERO(&fds);
     FD_SET(0, &fds);
     int maxfd = STDIN_FILENO;
-    struct timeval tv = { 1, 0 };
+    struct timeval tv = {1, 0};
     select(maxfd + 1, &fds, NULL, NULL, &tv);
-    if (FD_ISSET(STDIN_FILENO, &fds))
-    {
+    if (FD_ISSET(STDIN_FILENO, &fds)) {
       int y = 0;
       int x = 0;
       int maxy = 0;
       int maxx = 0;
       getyx(stdscr, y, x);
       getmaxyx(stdscr, maxy, maxx);
-      if (y == (maxy - 1))
-      {
+      if (y == (maxy - 1)) {
         clear();
         refresh();
       }
@@ -80,39 +75,33 @@ void UiKeyDump::Run()
       int count = 0;
       wint_t key = 0;
       wint_t keyOk = 0;
-      while (UiKeyInput::GetWch(&key) != ERR)
-      {
+      while (UiKeyInput::GetWch(&key) != ERR) {
         keyOk = key;
         ++count;
         printw("\\%o", key);
 
-        if (key == 3)
-        {
+        if (key == 3) {
           running = false;
           break;
         }
       }
 
-      if ((keyOk != 0) && (count == 1))
-      {
+      if ((keyOk != 0) && (count == 1)) {
         std::string keyName = UiKeyConfig::GetKeyName(keyOk);
-        if (!keyName.empty())
-        {
+        if (!keyName.empty()) {
           printw(" %s", keyName.c_str());
         }
 
         // output terminal key code sequence, which unlike the key code above
         // is not dependent on terminfo, and thus preferred for use in key.conf
         std::string keySequence = UiKeyConfig::GetKeySequence(keyOk);
-        if (!keySequence.empty())
-        {
+        if (!keySequence.empty()) {
           printw(" (%s)", keySequence.c_str());
         }
 
 #ifdef USE_KEY_CONFIG
         std::string keyParam = codeConfig[keyOk];
-        if (!keyParam.empty())
-        {
+        if (!keyParam.empty()) {
           printw(" %s", keyParam.c_str());
         }
 #endif

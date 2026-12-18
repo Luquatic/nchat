@@ -9,10 +9,9 @@
 
 #include <string>
 
-class ScopedDirLock
-{
+class ScopedDirLock {
 public:
-  ScopedDirLock(const std::string& p_DirPath);
+  ScopedDirLock(const std::string &p_DirPath);
   ~ScopedDirLock();
 
   bool IsLocked();
@@ -27,11 +26,10 @@ private:
   bool m_IsLocked = false;
 };
 
-class PathLock
-{
+class PathLock {
 public:
-  static int Lock(const std::string& p_Path);
+  static int Lock(const std::string &p_Path);
   static bool Unlock(int p_Fd);
-  static int TryLock(const std::string& p_Path);
+  static int TryLock(const std::string &p_Path);
   static bool TryUnlock(int p_Fd);
 };

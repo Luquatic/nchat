@@ -7,13 +7,12 @@
 
 #pragma once
 
-#include <ncurses.h>
 #include <atomic>
+#include <ncurses.h>
 
 #include "uiterminalpaste.h"
 
-class UiKeyInput
-{
+class UiKeyInput {
 public:
   static void Init();
   static void SetPasteEvents(bool p_Enabled);
@@ -21,7 +20,7 @@ public:
   static UiTerminalPaste::Paste TakePaste();
   static void CancelPastes();
   static uint64_t GetPasteContext();
-  static int GetWch(wint_t* p_Wch);
+  static int GetWch(wint_t *p_Wch);
   static void EnableMetaSendsEsc();
   static void RestoreMetaSendsEsc();
 

@@ -11,8 +11,7 @@
 
 #define UNUSED(x) SysUtil::Unused(x)
 
-class SysUtil
-{
+class SysUtil {
 public:
   static void CheckEnvironment();
   static std::string GetBuildGitBranch();
@@ -20,16 +19,15 @@ public:
   static std::string GetBuildInfo();
   static std::string GetBuildOrigin();
   static std::string GetCompiler(bool p_Verbose);
-  static std::string GetGo(const std::string& p_GoVersion);
+  static std::string GetGo(const std::string &p_GoVersion);
   static std::string GetOsArch(bool p_Verbose);
   static void InitLocale();
   static bool IsSupportedLibc();
-  static bool RunCommand(const std::string& p_Cmd, std::string* p_StdOut = nullptr);
-  static int System(const std::string& p_Cmd);
+  static bool RunCommand(const std::string &p_Cmd,
+                         std::string *p_StdOut = nullptr);
+  static int System(const std::string &p_Cmd);
 
-  template<typename T>
-  static inline void Unused(const T& p_Arg)
-  {
+  template <typename T> static inline void Unused(const T &p_Arg) {
     (void)p_Arg;
   }
 };

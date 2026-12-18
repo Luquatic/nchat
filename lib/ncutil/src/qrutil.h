@@ -9,9 +9,9 @@
 
 #include <string>
 
-class QrUtil
-{
+class QrUtil {
 public:
-  static std::string ToTerminalString(const std::string& p_Text);
-  static bool WritePngFile(const std::string& p_Text, const std::string& p_Path);
+  static std::string ToTerminalString(const std::string &p_Text);
+  static bool WritePngFile(const std::string &p_Text,
+                           const std::string &p_Path);
 };

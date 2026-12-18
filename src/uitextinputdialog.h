@@ -11,10 +11,11 @@
 
 #include "uidialog.h"
 
-class UiTextInputDialog : public UiDialog
-{
+class UiTextInputDialog : public UiDialog {
 public:
-  UiTextInputDialog(const UiDialogParams& p_Params, const std::string& p_Message, const std::string& p_EntryStr);
+  UiTextInputDialog(const UiDialogParams &p_Params,
+                    const std::string &p_Message,
+                    const std::string &p_EntryStr);
   virtual ~UiTextInputDialog();
 
   bool Run();

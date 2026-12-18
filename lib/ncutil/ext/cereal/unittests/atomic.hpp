@@ -14,95 +14,79 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "common.hpp"
 
-#define MAKE_TEST_HELPER_FUNCS(t)                             \
-bool operator==(t const & l, t const & r)                     \
-{ return l.x == r.x; }                                        \
-inline std::ostream& operator<<(std::ostream&os, t const & s) \
-{                                                             \
-    os << "[x: " << s.x << "]";                               \
-    return os;                                                \
-}
+#define MAKE_TEST_HELPER_FUNCS(t)                                              \
+  bool operator==(t const &l, t const &r) { return l.x == r.x; }               \
+  inline std::ostream &operator<<(std::ostream &os, t const &s) {              \
+    os << "[x: " << s.x << "]";                                                \
+    return os;                                                                 \
+  }
 
-struct TrivialISER
-{
+struct TrivialISER {
   int x;
 
-  template <class Archive>
-  void serialize( Archive & ar )
-  { ar( x ); }
+  template <class Archive> void serialize(Archive &ar) { ar(x); }
 };
 
 MAKE_TEST_HELPER_FUNCS(TrivialISER)
 
-struct TrivialISPL
-{
+struct TrivialISPL {
   int x;
 
-  template <class Archive>
-  void load( Archive & ar )
-  { ar( x ); }
+  template <class Archive> void load(Archive &ar) { ar(x); }
 
-  template <class Archive>
-  void save( Archive & ar ) const
-  { ar( x ); }
+  template <class Archive> void save(Archive &ar) const { ar(x); }
 };
 
 MAKE_TEST_HELPER_FUNCS(TrivialISPL)
 
-struct TrivialESER
-{
+struct TrivialESER {
   int x;
 };
 
-template <class Archive>
-void serialize( Archive & ar, TrivialESER & t )
-{ ar( t.x ); }
+template <class Archive> void serialize(Archive &ar, TrivialESER &t) {
+  ar(t.x);
+}
 
 MAKE_TEST_HELPER_FUNCS(TrivialESER)
 
-struct TrivialESPL
-{
+struct TrivialESPL {
   int x;
 };
 
-template <class Archive>
-void load( Archive & ar, TrivialESPL & t )
-{ ar( t.x ); }
+template <class Archive> void load(Archive &ar, TrivialESPL &t) { ar(t.x); }
 
-template <class Archive>
-void save( Archive & ar, TrivialESPL const & t )
-{ ar( t.x ); }
+template <class Archive> void save(Archive &ar, TrivialESPL const &t) {
+  ar(t.x);
+}
 
 MAKE_TEST_HELPER_FUNCS(TrivialESPL)
 #undef MAKE_TEST_HELPER_FUNCS
 
-template <class IArchive, class OArchive>
-void test_atomic()
-{
+template <class IArchive, class OArchive> void test_atomic() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(int ii=0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     std::atomic<bool> o_ab(random_value<uint8_t>(gen) % 2 ? true : false);
     std::atomic<signed char> o_asc(random_value<signed char>(gen));
     std::atomic<unsigned short> o_aus(random_value<unsigned short>(gen));
     std::atomic<int> o_asi(random_value<int>(gen));
     std::atomic<long> o_asl(random_value<long>(gen));
-    std::atomic<unsigned long long> o_aull(random_value<unsigned long long>(gen));
+    std::atomic<unsigned long long> o_aull(
+        random_value<unsigned long long>(gen));
     std::atomic<double> o_ad(random_value<double>(gen));
     std::atomic<TrivialISER> o_iser{{random_value<int>(gen)}};
     std::atomic<TrivialISPL> o_ispl{{random_value<int>(gen)}};

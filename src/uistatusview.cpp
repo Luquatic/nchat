@@ -14,23 +14,22 @@
 #include "uidrawutil.h"
 #include "uimodel.h"
 
-UiStatusView::UiStatusView(const UiViewParams& p_Params)
-  : UiViewBase(p_Params)
-{
-}
+UiStatusView::UiStatusView(const UiViewParams &p_Params)
+    : UiViewBase(p_Params) {}
 
-void UiStatusView::Draw()
-{
-  if (!m_Enabled || !m_Dirty) return;
+void UiStatusView::Draw() {
+  if (!m_Enabled || !m_Dirty)
+    return;
   m_Dirty = false;
 
   curs_set(0);
 
-  std::pair<std::string, std::string>& currentChat = m_Model->GetCurrentChatLocked();
-  std::string name = m_Model->GetContactListNameLocked(currentChat.first, currentChat.second, true /*p_AllowId*/,
-                                                       true /*p_AllowAlias*/);
-  if (!m_Model->GetEmojiEnabledLocked())
-  {
+  std::pair<std::string, std::string> &currentChat =
+      m_Model->GetCurrentChatLocked();
+  std::string name = m_Model->GetContactListNameLocked(
+      currentChat.first, currentChat.second, true /*p_AllowId*/,
+      true /*p_AllowAlias*/);
+  if (!m_Model->GetEmojiEnabledLocked()) {
     name = StrUtil::Textize(name);
   }
 
@@ -43,47 +42,46 @@ void UiStatusView::Draw()
   wattron(m_Win, attribute | colorPair);
 
   std::wstring wstatus;
-  if (currentChat.first.empty() && currentChat.second.empty())
-  {
+  if (currentChat.first.empty() && currentChat.second.empty()) {
     wstatus.clear();
-  }
-  else
-  {
-    std::string profileDisplayName = m_Model->GetProfileSuffixLocked(currentChat.first);
+  } else {
+    std::string profileDisplayName =
+        m_Model->GetProfileSuffixLocked(currentChat.first);
 
-    std::string chatStatus = m_Model->GetChatStatusLocked(currentChat.first, currentChat.second);
+    std::string chatStatus =
+        m_Model->GetChatStatusLocked(currentChat.first, currentChat.second);
     wstatus = std::wstring(statusVPad, ' ') +
-      StrUtil::TrimWString(StrUtil::ToWString(name), m_W / 2) +
-      StrUtil::ToWString(profileDisplayName) +
-      StrUtil::ToWString(chatStatus);
+              StrUtil::TrimWString(StrUtil::ToWString(name), m_W / 2) +
+              StrUtil::ToWString(profileDisplayName) +
+              StrUtil::ToWString(chatStatus);
 
-    static const std::string phoneNumberIndicator = UiConfig::GetStr("phone_number_indicator");
-    if (!phoneNumberIndicator.empty())
-    {
+    static const std::string phoneNumberIndicator =
+        UiConfig::GetStr("phone_number_indicator");
+    if (!phoneNumberIndicator.empty()) {
       static std::string placeholder = "%1";
-      static const bool isDynamicIndicator = (phoneNumberIndicator.find(placeholder) != std::string::npos);
-      if (isDynamicIndicator)
-      {
+      static const bool isDynamicIndicator =
+          (phoneNumberIndicator.find(placeholder) != std::string::npos);
+      if (isDynamicIndicator) {
         std::string dynamicIndicator = phoneNumberIndicator;
-        std::string phone = m_Model->GetContactPhoneLocked(currentChat.first, currentChat.second);
+        std::string phone = m_Model->GetContactPhoneLocked(currentChat.first,
+                                                           currentChat.second);
         StrUtil::ReplaceString(dynamicIndicator, placeholder, phone);
         wstatus += L" " + StrUtil::ToWString(dynamicIndicator);
-      }
-      else
-      {
+      } else {
         wstatus += L" " + StrUtil::ToWString(phoneNumberIndicator);
       }
     }
 
     static const bool developerMode = AppUtil::GetDeveloperMode();
-    if (developerMode)
-    {
+    if (developerMode) {
       wstatus = wstatus + L" chat " + StrUtil::ToWString(currentChat.second);
-      int64_t lastMessageTime = m_Model->GetLastMessageTimeLocked(currentChat.first, currentChat.second);
-      wstatus = wstatus + L" time " + StrUtil::ToWString(std::to_string(lastMessageTime));
-      std::string phone = m_Model->GetContactPhoneLocked(currentChat.first, currentChat.second);
-      if (!phone.empty())
-      {
+      int64_t lastMessageTime = m_Model->GetLastMessageTimeLocked(
+          currentChat.first, currentChat.second);
+      wstatus = wstatus + L" time " +
+                StrUtil::ToWString(std::to_string(lastMessageTime));
+      std::string phone =
+          m_Model->GetContactPhoneLocked(currentChat.first, currentChat.second);
+      if (!phone.empty()) {
         wstatus = wstatus + L" phone " + StrUtil::ToWString(phone);
       }
     }

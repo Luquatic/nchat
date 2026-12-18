@@ -13,50 +13,47 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_TUPLE_H_
 #define CEREAL_TEST_TUPLE_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_tuple()
-{
+template <class IArchive, class OArchive> inline void test_tuple() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  auto rng = [&](){ return random_value<int>(gen); };
+  auto rng = [&]() { return random_value<int>(gen); };
 
-  for(int ii=0; ii<100; ++ii)
-  {
-    auto o_podtuple = std::make_tuple( rng(), rng(), rng(), rng() );
-    auto o_podtuple11 = std::make_tuple( rng(), rng(), rng(), rng(), rng(), rng(),
-                                         rng(), rng(), rng(), rng(), rng() );
-    auto o_isertuple = std::make_tuple( StructInternalSerialize( rng(), rng() ),
-        StructInternalSerialize( rng(), rng() ),
-        StructInternalSerialize( rng(), rng() ),
-        StructInternalSerialize( rng(), rng() ) );
-    auto o_ispltuple = std::make_tuple( StructInternalSplit( rng(), rng() ),
-        StructInternalSplit( rng(), rng() ),
-        StructInternalSplit( rng(), rng() ),
-        StructInternalSplit( rng(), rng() ) );
-    auto o_esertuple = std::make_tuple( StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ) );
-    auto o_espltuple = std::make_tuple( StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ),
-        StructExternalSerialize( rng(), rng() ) );
+  for (int ii = 0; ii < 100; ++ii) {
+    auto o_podtuple = std::make_tuple(rng(), rng(), rng(), rng());
+    auto o_podtuple11 =
+        std::make_tuple(rng(), rng(), rng(), rng(), rng(), rng(), rng(), rng(),
+                        rng(), rng(), rng());
+    auto o_isertuple = std::make_tuple(StructInternalSerialize(rng(), rng()),
+                                       StructInternalSerialize(rng(), rng()),
+                                       StructInternalSerialize(rng(), rng()),
+                                       StructInternalSerialize(rng(), rng()));
+    auto o_ispltuple = std::make_tuple(
+        StructInternalSplit(rng(), rng()), StructInternalSplit(rng(), rng()),
+        StructInternalSplit(rng(), rng()), StructInternalSplit(rng(), rng()));
+    auto o_esertuple = std::make_tuple(StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()));
+    auto o_espltuple = std::make_tuple(StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()),
+                                       StructExternalSerialize(rng(), rng()));
 
     std::ostringstream os;
     {
@@ -70,12 +67,12 @@ void test_tuple()
       oar(o_espltuple);
     }
 
-    decltype( o_podtuple   ) i_podtuple;
-    decltype( o_podtuple11 ) i_podtuple11;
-    decltype( o_isertuple  ) i_isertuple;
-    decltype( o_ispltuple  ) i_ispltuple;
-    decltype( o_esertuple  ) i_esertuple;
-    decltype( o_espltuple  ) i_espltuple;
+    decltype(o_podtuple) i_podtuple;
+    decltype(o_podtuple11) i_podtuple11;
+    decltype(o_isertuple) i_isertuple;
+    decltype(o_ispltuple) i_ispltuple;
+    decltype(o_esertuple) i_esertuple;
+    decltype(o_espltuple) i_espltuple;
 
     std::istringstream is(os.str());
     {
@@ -89,12 +86,12 @@ void test_tuple()
       iar(i_espltuple);
     }
 
-    CHECK_EQ( i_podtuple,   o_podtuple);
-    CHECK_EQ( i_podtuple11, o_podtuple11);
-    CHECK_EQ( i_isertuple,  o_isertuple);
-    CHECK_EQ( i_ispltuple,  o_ispltuple);
-    CHECK_EQ( i_esertuple,  o_esertuple);
-    CHECK_EQ( i_espltuple,  o_espltuple);
+    CHECK_EQ(i_podtuple, o_podtuple);
+    CHECK_EQ(i_podtuple11, o_podtuple11);
+    CHECK_EQ(i_isertuple, o_isertuple);
+    CHECK_EQ(i_ispltuple, o_ispltuple);
+    CHECK_EQ(i_esertuple, o_esertuple);
+    CHECK_EQ(i_espltuple, o_espltuple);
   }
 }
 

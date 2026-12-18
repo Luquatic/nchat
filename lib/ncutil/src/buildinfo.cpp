@@ -14,8 +14,7 @@
 // lib/ncutil/CMakeLists.txt.
 #include "buildinfo.h"
 
-std::string SysUtil::GetBuildOrigin()
-{
+std::string SysUtil::GetBuildOrigin() {
 #if defined(NCHAT_BUILD_ORIGIN)
   const std::string origin = NCHAT_BUILD_ORIGIN;
   return origin.empty() ? "local" : origin;
@@ -24,8 +23,7 @@ std::string SysUtil::GetBuildOrigin()
 #endif
 }
 
-std::string SysUtil::GetBuildGitSha()
-{
+std::string SysUtil::GetBuildGitSha() {
 #if defined(NCHAT_BUILD_GIT_SHA)
   const std::string sha = NCHAT_BUILD_GIT_SHA;
   return sha.empty() ? "unknown" : sha;
@@ -34,8 +32,7 @@ std::string SysUtil::GetBuildGitSha()
 #endif
 }
 
-std::string SysUtil::GetBuildGitBranch()
-{
+std::string SysUtil::GetBuildGitBranch() {
 #if defined(NCHAT_BUILD_GIT_BRANCH)
   return NCHAT_BUILD_GIT_BRANCH;
 #else

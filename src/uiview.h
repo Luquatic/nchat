@@ -19,10 +19,9 @@ class UiScreen;
 class UiStatusView;
 class UiTopView;
 
-class UiView
-{
+class UiView {
 public:
-  UiView(UiModel* p_UiModel);
+  UiView(UiModel *p_UiModel);
   virtual ~UiView();
 
   void TerminalBell();
@@ -57,7 +56,7 @@ private:
   int GetListHeight() const;
   int GetVisibleListWidth(int p_RequestedWidth) const;
 
-  UiModel* m_UiModel = nullptr;
+  UiModel *m_UiModel = nullptr;
 
   std::shared_ptr<UiScreen> m_UiScreen;
 

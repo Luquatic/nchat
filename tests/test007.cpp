@@ -12,8 +12,7 @@
 
 #include "unittest.h"
 
-static void TestInsertSessionIsOneUndoStep()
-{
+static void TestInsertSessionIsOneUndoStep() {
   UiVimEditHistory history;
   std::wstring text = L"hello";
   int pos = 5;
@@ -32,8 +31,7 @@ static void TestInsertSessionIsOneUndoStep()
   unittest::ExpectFalse(history.Undo("profile", "chat", text, pos));
 }
 
-static void TestRepeatedUndoWalksHistory()
-{
+static void TestRepeatedUndoWalksHistory() {
   UiVimEditHistory history;
   std::wstring text = L"one";
   int pos = 3;
@@ -51,8 +49,7 @@ static void TestRepeatedUndoWalksHistory()
   unittest::ExpectEqual(std::wstring, text, L"one");
 }
 
-static void TestUndoHistoryIsPerChat()
-{
+static void TestUndoHistoryIsPerChat() {
   UiVimEditHistory history;
   std::wstring chatA = L"a";
   std::wstring chatB = L"b";
@@ -73,8 +70,7 @@ static void TestUndoHistoryIsPerChat()
   unittest::ExpectEqual(std::wstring, chatB, L"b");
 }
 
-static void TestNoOpDoesNotCreateUndoStep()
-{
+static void TestNoOpDoesNotCreateUndoStep() {
   UiVimEditHistory history;
   std::wstring text = L"same";
   int pos = 2;
@@ -85,8 +81,7 @@ static void TestNoOpDoesNotCreateUndoStep()
   unittest::ExpectFalse(history.Undo("profile", "chat", text, pos));
 }
 
-static void TestWholeBufferSelectionIgnoresCursor()
-{
+static void TestWholeBufferSelectionIgnoresCursor() {
   const std::wstring text = L"\nfirst\nsecond\n";
   const UiVimSelectionRange range = UiVimWholeBufferRange(text);
 
@@ -95,8 +90,7 @@ static void TestWholeBufferSelectionIgnoresCursor()
   unittest::ExpectEqual(int, range.last, (int)text.size() - 1);
 }
 
-static void TestEmptyBufferHasNoSelectionRange()
-{
+static void TestEmptyBufferHasNoSelectionRange() {
   const UiVimSelectionRange range = UiVimWholeBufferRange(L"");
 
   unittest::ExpectFalse(range.valid);
@@ -104,8 +98,7 @@ static void TestEmptyBufferHasNoSelectionRange()
   unittest::ExpectEqual(int, range.last, 0);
 }
 
-static void TestMovedDraftKeepsUndoHistory()
-{
+static void TestMovedDraftKeepsUndoHistory() {
   UiVimEditHistory history;
   std::wstring text = L"draft";
   int pos = 5;
@@ -120,8 +113,7 @@ static void TestMovedDraftKeepsUndoHistory()
   unittest::ExpectEqual(std::wstring, text, L"draft");
 }
 
-static void TestMovedDraftClearsStaleDestinationHistory()
-{
+static void TestMovedDraftClearsStaleDestinationHistory() {
   UiVimEditHistory history;
   std::wstring text = L"destination";
   int pos = 11;
@@ -134,19 +126,17 @@ static void TestMovedDraftClearsStaleDestinationHistory()
   unittest::ExpectFalse(history.Undo("profile", "new", text, pos));
 }
 
-static void TestClipboardTextOmitsEmojiPadding()
-{
+static void TestClipboardTextOmitsEmojiPadding() {
   const wchar_t pad = 1;
   const std::wstring text = std::wstring(L"a") + L'\U0001f600' + pad + L'b';
 
-  unittest::ExpectEqual(std::wstring, UiVimClipboardText(text, pad), std::wstring(L"a\U0001f600b"));
+  unittest::ExpectEqual(std::wstring, UiVimClipboardText(text, pad),
+                        std::wstring(L"a\U0001f600b"));
 }
 
-int main()
-{
+int main() {
   int rv = 0;
-  try
-  {
+  try {
     TestInsertSessionIsOneUndoStep();
     TestRepeatedUndoWalksHistory();
     TestUndoHistoryIsPerChat();
@@ -156,9 +146,7 @@ int main()
     TestMovedDraftKeepsUndoHistory();
     TestMovedDraftClearsStaleDestinationHistory();
     TestClipboardTextOmitsEmojiPadding();
-  }
-  catch (const std::exception& ex)
-  {
+  } catch (const std::exception &ex) {
     std::cout << "exception: " << ex.what() << std::endl;
     rv = 1;
   }

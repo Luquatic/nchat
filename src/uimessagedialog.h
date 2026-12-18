@@ -12,10 +12,9 @@
 
 #include "uidialog.h"
 
-class UiMessageDialog : public UiDialog
-{
+class UiMessageDialog : public UiDialog {
 public:
-  UiMessageDialog(const UiDialogParams& p_Params, const std::string& p_Message);
+  UiMessageDialog(const UiDialogParams &p_Params, const std::string &p_Message);
   virtual ~UiMessageDialog();
 
   bool Run();

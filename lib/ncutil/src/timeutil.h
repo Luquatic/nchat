@@ -10,8 +10,7 @@
 #include <cstdint>
 #include <string>
 
-class TimeUtil
-{
+class TimeUtil {
 public:
   static int64_t GetCurrentTimeMSec();
   static std::string GetTimeString(int64_t p_TimeSent, bool p_IsExport);

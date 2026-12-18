@@ -9,12 +9,10 @@
 
 #include <algorithm>
 
-class NumUtil
-{
+class NumUtil {
 public:
-  template<typename T>
-  static inline T Bound(const T& p_Min, const T& p_Val, const T& p_Max)
-  {
+  template <typename T>
+  static inline T Bound(const T &p_Min, const T &p_Val, const T &p_Max) {
     return std::max(p_Min, std::min(p_Val, p_Max));
   }
 };

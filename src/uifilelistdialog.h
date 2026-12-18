@@ -9,13 +9,13 @@
 
 #include <set>
 
-#include "uilistdialog.h"
 #include "fileutil.h"
+#include "uilistdialog.h"
 
-class UiFileListDialog : public UiListDialog
-{
+class UiFileListDialog : public UiListDialog {
 public:
-  UiFileListDialog(const UiDialogParams& p_Params, const std::string& p_CurrentDir);
+  UiFileListDialog(const UiDialogParams &p_Params,
+                   const std::string &p_CurrentDir);
   virtual ~UiFileListDialog();
 
   std::string GetCurrentDir();

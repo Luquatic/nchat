@@ -7,8 +7,7 @@
 
 #pragma once
 
-class UiKeyDump
-{
+class UiKeyDump {
 public:
   static void Run();
 };

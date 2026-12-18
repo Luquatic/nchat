@@ -16,8 +16,8 @@ derived from this software without specific prior written permission.
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
 WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL RANDOLPH VOORHIES AND SHANE GRANT BE LIABLE FOR ANY
-DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+DISCLAIMED. IN NO EVENT SHALL RANDOLPH VOORHIES AND SHANE GRANT BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
@@ -29,23 +29,20 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 TEST_SUITE_BEGIN("valarray");
 
-TEST_CASE("binary_valarray")
-{
+TEST_CASE("binary_valarray") {
   test_valarray<cereal::BinaryInputArchive, cereal::BinaryOutputArchive>();
 }
 
-TEST_CASE("portable_binary_valarray")
-{
-  test_valarray<cereal::PortableBinaryInputArchive, cereal::PortableBinaryOutputArchive>();
+TEST_CASE("portable_binary_valarray") {
+  test_valarray<cereal::PortableBinaryInputArchive,
+                cereal::PortableBinaryOutputArchive>();
 }
 
-TEST_CASE("xml_valarray")
-{
+TEST_CASE("xml_valarray") {
   test_valarray<cereal::XMLInputArchive, cereal::XMLOutputArchive>();
 }
 
-TEST_CASE("json_valarray")
-{
+TEST_CASE("json_valarray") {
   test_valarray<cereal::JSONInputArchive, cereal::JSONOutputArchive>();
 }
 

@@ -7,54 +7,33 @@
 
 #include "uiviewbase.h"
 
-UiViewBase::UiViewBase(const UiViewParams& p_Params)
-  : m_X(p_Params.x)
-  , m_Y(p_Params.y)
-  , m_W(p_Params.w)
-  , m_H(p_Params.h)
-  , m_Enabled(p_Params.enabled)
-  , m_Model(p_Params.model)
-  , m_Dirty(true)
-{
-  if (!m_Enabled || (m_W <= 0) || (m_H <= 0) || (m_X < 0) || (m_Y < 0))
-  {
+UiViewBase::UiViewBase(const UiViewParams &p_Params)
+    : m_X(p_Params.x), m_Y(p_Params.y), m_W(p_Params.w), m_H(p_Params.h),
+      m_Enabled(p_Params.enabled), m_Model(p_Params.model), m_Dirty(true) {
+  if (!m_Enabled || (m_W <= 0) || (m_H <= 0) || (m_X < 0) || (m_Y < 0)) {
     m_Enabled = false;
     return;
   }
 
   m_Win = newwin(m_H, m_W, m_Y, m_X);
-  if (m_Win == nullptr) m_Enabled = false;
+  if (m_Win == nullptr)
+    m_Enabled = false;
 }
 
-UiViewBase::~UiViewBase()
-{
-  if (!m_Enabled) return;
+UiViewBase::~UiViewBase() {
+  if (!m_Enabled)
+    return;
 
   delwin(m_Win);
   m_Win = nullptr;
 }
 
-int UiViewBase::W()
-{
-  return m_Enabled ? m_W : 0;
-}
+int UiViewBase::W() { return m_Enabled ? m_W : 0; }
 
-int UiViewBase::H()
-{
-  return m_Enabled ? m_H : 0;
-}
+int UiViewBase::H() { return m_Enabled ? m_H : 0; }
 
-int UiViewBase::X()
-{
-  return m_Enabled ? m_X : 0;
-}
+int UiViewBase::X() { return m_Enabled ? m_X : 0; }
 
-int UiViewBase::Y()
-{
-  return m_Enabled ? m_Y : 0;
-}
+int UiViewBase::Y() { return m_Enabled ? m_Y : 0; }
 
-void UiViewBase::SetDirty(bool p_Dirty)
-{
-  m_Dirty = p_Dirty;
-}
+void UiViewBase::SetDirty(bool p_Dirty) { m_Dirty = p_Dirty; }

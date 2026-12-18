@@ -16,8 +16,8 @@ derived from this software without specific prior written permission.
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
 WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL RANDOLPH VOORHIES AND SHANE GRANT BE LIABLE FOR ANY
-DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+DISCLAIMED. IN NO EVENT SHALL RANDOLPH VOORHIES AND SHANE GRANT BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
 ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
@@ -28,33 +28,34 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define CEREAL_TEST_VALARRAY_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_valarray()
-{
+template <class IArchive, class OArchive> inline void test_valarray() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for (int ii = 0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     std::valarray<int> o_podvalarray(100);
-    for (auto & elem : o_podvalarray)
+    for (auto &elem : o_podvalarray)
       elem = random_value<int>(gen);
 
     std::valarray<StructInternalSerialize> o_iservalarray(100);
-    for (auto & elem : o_iservalarray)
-      elem = StructInternalSerialize(random_value<int>(gen), random_value<int>(gen));
+    for (auto &elem : o_iservalarray)
+      elem = StructInternalSerialize(random_value<int>(gen),
+                                     random_value<int>(gen));
 
     std::valarray<StructInternalSplit> o_isplvalarray(100);
-    for (auto & elem : o_isplvalarray)
-      elem = StructInternalSplit(random_value<int>(gen), random_value<int>(gen));
+    for (auto &elem : o_isplvalarray)
+      elem =
+          StructInternalSplit(random_value<int>(gen), random_value<int>(gen));
 
     std::valarray<StructExternalSerialize> o_eservalarray(100);
-    for (auto & elem : o_eservalarray)
-      elem = StructExternalSerialize(random_value<int>(gen), random_value<int>(gen));
+    for (auto &elem : o_eservalarray)
+      elem = StructExternalSerialize(random_value<int>(gen),
+                                     random_value<int>(gen));
 
     std::valarray<StructExternalSplit> o_esplvalarray(100);
-    for (auto & elem : o_esplvalarray)
-      elem = StructExternalSplit(random_value<int>(gen), random_value<int>(gen));
+    for (auto &elem : o_esplvalarray)
+      elem =
+          StructExternalSplit(random_value<int>(gen), random_value<int>(gen));
 
     std::ostringstream os;
     {
@@ -69,9 +70,9 @@ void test_valarray()
 
     std::valarray<int> i_podvalarray;
     std::valarray<StructInternalSerialize> i_iservalarray;
-    std::valarray<StructInternalSplit>     i_isplvalarray;
+    std::valarray<StructInternalSplit> i_isplvalarray;
     std::valarray<StructExternalSerialize> i_eservalarray;
-    std::valarray<StructExternalSplit>     i_esplvalarray;
+    std::valarray<StructExternalSplit> i_esplvalarray;
 
     std::istringstream is(os.str());
     {
@@ -90,7 +91,7 @@ void test_valarray()
     CHECK_EQ(i_eservalarray.size(), o_eservalarray.size());
     CHECK_EQ(i_esplvalarray.size(), o_esplvalarray.size());
 
-    check_collection(i_podvalarray , o_podvalarray );
+    check_collection(i_podvalarray, o_podvalarray);
     check_collection(i_iservalarray, o_iservalarray);
     check_collection(i_isplvalarray, o_isplvalarray);
     check_collection(i_eservalarray, o_eservalarray);

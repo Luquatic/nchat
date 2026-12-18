@@ -13,48 +13,49 @@
         names of its contributors may be used to endorse or promote products
         derived from this software without specific prior written permission.
 
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #ifndef CEREAL_TEST_ARRAY_H_
 #define CEREAL_TEST_ARRAY_H_
 #include "common.hpp"
 
-template <class IArchive, class OArchive> inline
-void test_array()
-{
+template <class IArchive, class OArchive> inline void test_array() {
   std::random_device rd;
   std::mt19937 gen(rd());
 
-  for(int ii=0; ii<100; ++ii)
-  {
+  for (int ii = 0; ii < 100; ++ii) {
     std::array<int, 100> o_podarray;
-    for(auto & elem : o_podarray)
+    for (auto &elem : o_podarray)
       elem = random_value<int>(gen);
 
     std::array<StructInternalSerialize, 100> o_iserarray;
-    for(auto & elem : o_iserarray)
-      elem = StructInternalSerialize( random_value<int>(gen), random_value<int>(gen) );
+    for (auto &elem : o_iserarray)
+      elem = StructInternalSerialize(random_value<int>(gen),
+                                     random_value<int>(gen));
 
     std::array<StructInternalSplit, 100> o_isplarray;
-    for(auto & elem : o_isplarray)
-      elem = StructInternalSplit( random_value<int>(gen), random_value<int>(gen) );
+    for (auto &elem : o_isplarray)
+      elem =
+          StructInternalSplit(random_value<int>(gen), random_value<int>(gen));
 
     std::array<StructExternalSerialize, 100> o_eserarray;
-    for(auto & elem : o_eserarray)
-      elem = StructExternalSerialize( random_value<int>(gen), random_value<int>(gen) );
+    for (auto &elem : o_eserarray)
+      elem = StructExternalSerialize(random_value<int>(gen),
+                                     random_value<int>(gen));
 
     std::array<StructExternalSplit, 100> o_esplarray;
-    for(auto & elem : o_esplarray)
-      elem = StructExternalSplit( random_value<int>(gen), random_value<int>(gen) );
+    for (auto &elem : o_esplarray)
+      elem =
+          StructExternalSplit(random_value<int>(gen), random_value<int>(gen));
 
     std::ostringstream os;
     {
@@ -69,9 +70,9 @@ void test_array()
 
     std::array<int, 100> i_podarray;
     std::array<StructInternalSerialize, 100> i_iserarray;
-    std::array<StructInternalSplit, 100>     i_isplarray;
+    std::array<StructInternalSplit, 100> i_isplarray;
     std::array<StructExternalSerialize, 100> i_eserarray;
-    std::array<StructExternalSplit, 100>     i_esplarray;
+    std::array<StructExternalSplit, 100> i_esplarray;
 
     std::istringstream is(os.str());
     {
@@ -84,11 +85,11 @@ void test_array()
       iar(i_esplarray);
     }
 
-    check_collection( i_podarray, o_podarray );
-    check_collection( i_iserarray, o_iserarray );
-    check_collection( i_isplarray, o_isplarray );
-    check_collection( i_eserarray, o_eserarray );
-    check_collection( i_esplarray, o_esplarray );
+    check_collection(i_podarray, o_podarray);
+    check_collection(i_iserarray, o_iserarray);
+    check_collection(i_isplarray, o_isplarray);
+    check_collection(i_eserarray, o_eserarray);
+    check_collection(i_esplarray, o_esplarray);
   }
 }
 

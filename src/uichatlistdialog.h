@@ -7,15 +7,14 @@
 
 #pragma once
 
-#include <string>
-#include <vector>
 #include "uichatnavigation.h"
 #include "uilistdialog.h"
+#include <string>
+#include <vector>
 
-class UiChatListDialog : public UiListDialog
-{
+class UiChatListDialog : public UiListDialog {
 public:
-  UiChatListDialog(const UiDialogParams& p_Params);
+  UiChatListDialog(const UiDialogParams &p_Params);
   virtual ~UiChatListDialog();
 
   UiChatListItem GetSelectedChatItem();

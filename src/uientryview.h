@@ -9,10 +9,9 @@
 
 #include "uiviewbase.h"
 
-class UiEntryView : public UiViewBase
-{
+class UiEntryView : public UiViewBase {
 public:
-  UiEntryView(const UiViewParams& p_Params);
+  UiEntryView(const UiViewParams &p_Params);
 
   virtual void Draw();
 

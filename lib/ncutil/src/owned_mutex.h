@@ -10,8 +10,7 @@
 #include <mutex>
 #include <thread>
 
-class owned_mutex
-{
+class owned_mutex {
 public:
   owned_mutex() = default;
 

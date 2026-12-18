@@ -9,8 +9,7 @@
 
 #include <ncurses.h>
 
-class UiController
-{
+class UiController {
 public:
   UiController();
   virtual ~UiController();

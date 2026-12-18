@@ -10,8 +10,7 @@ int main() {
     clip::get_text(value);
 
     std::cout << "Clipboard content is '" << value << "'\n";
-  }
-  else {
+  } else {
     std::cout << "Clipboard doesn't contain text\n";
   }
 }

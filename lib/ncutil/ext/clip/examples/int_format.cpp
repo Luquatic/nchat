@@ -13,12 +13,11 @@ int main() {
     clip::lock l;
     if (l.is_convertible(int_format)) {
       int data = 0;
-      if (l.get_data(int_format, (char*)&data, sizeof(int)))
+      if (l.get_data(int_format, (char *)&data, sizeof(int)))
         std::cout << "Existing custom data in clipboard: " << data << "\n";
       else
         std::cout << "Error getting existing custom data from clipboard\n";
-    }
-    else
+    } else
       std::cout << "Clipboard doesn't have custom data\n";
   }
 
@@ -26,7 +25,7 @@ int main() {
   {
     clip::lock l;
     l.clear();
-    l.set_data(int_format, (const char*)&newData, sizeof(int));
+    l.set_data(int_format, (const char *)&newData, sizeof(int));
 
     std::cout << "Set custom data in clipboard: " << newData << "\n";
   }
@@ -35,7 +34,7 @@ int main() {
     clip::lock l;
 
     int data = 0;
-    l.get_data(int_format, (char*)&data, sizeof(int));
+    l.get_data(int_format, (char *)&data, sizeof(int));
 
     // This could fail if we are running several instances of this
     // example at the same time.

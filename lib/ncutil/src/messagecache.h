@@ -19,16 +19,13 @@
 
 #include "protocol.h"
 
-namespace sqlite
-{
-  class database;
+namespace sqlite {
+class database;
 }
 
-class MessageCache
-{
+class MessageCache {
 private:
-  enum RequestType
-  {
+  enum RequestType {
     UnknownRequestType = 0,
     AddMessagesRequestType,
     AddChatsRequestType,
@@ -54,17 +51,17 @@ private:
     FetchGroupMembersRequestType,
   };
 
-  class Request
-  {
+  class Request {
   public:
-    virtual ~Request() { }
+    virtual ~Request() {}
     virtual RequestType GetRequestType() const { return UnknownRequestType; }
   };
 
-  class AddMessagesRequest : public Request
-  {
+  class AddMessagesRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return AddMessagesRequestType; }
+    virtual RequestType GetRequestType() const {
+      return AddMessagesRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string fromMsgId;
@@ -72,42 +69,44 @@ private:
     bool updateOnly = false;
   };
 
-  class AddChatsRequest : public Request
-  {
+  class AddChatsRequest : public Request {
   public:
     virtual RequestType GetRequestType() const { return AddChatsRequestType; }
     std::string profileId;
     std::vector<ChatInfo> chatInfos;
   };
 
-  class AddContactsRequest : public Request
-  {
+  class AddContactsRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return AddContactsRequestType; }
+    virtual RequestType GetRequestType() const {
+      return AddContactsRequestType;
+    }
     std::string profileId;
     bool fullSync = false;
     std::vector<ContactInfo> contactInfos;
   };
 
-  class FetchChatsRequest : public Request
-  {
+  class FetchChatsRequest : public Request {
   public:
     virtual RequestType GetRequestType() const { return FetchChatsRequestType; }
     std::string profileId;
-    std::unordered_set<std::string> chatIds; // optionally fetch only specified chats
+    std::unordered_set<std::string>
+        chatIds; // optionally fetch only specified chats
   };
 
-  class FetchContactsRequest : public Request
-  {
+  class FetchContactsRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return FetchContactsRequestType; }
+    virtual RequestType GetRequestType() const {
+      return FetchContactsRequestType;
+    }
     std::string profileId;
   };
 
-  class FetchMessagesFromRequest : public Request
-  {
+  class FetchMessagesFromRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return FetchMessagesFromRequestType; }
+    virtual RequestType GetRequestType() const {
+      return FetchMessagesFromRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string fromMsgId;
@@ -115,19 +114,21 @@ private:
     int limit = 0;
   };
 
-  class FetchOneMessageRequest : public Request
-  {
+  class FetchOneMessageRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return FetchOneMessageRequestType; }
+    virtual RequestType GetRequestType() const {
+      return FetchOneMessageRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
   };
 
-  class FindCachedMessageRequest : public Request
-  {
+  class FindCachedMessageRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return FindCachedMessageRequestType; }
+    virtual RequestType GetRequestType() const {
+      return FindCachedMessageRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string fromMsgId;
@@ -137,33 +138,35 @@ private:
     bool findPinned = false;
   };
 
-  class DeleteOneMessageRequest : public Request
-  {
+  class DeleteOneMessageRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return DeleteOneMessageRequestType; }
+    virtual RequestType GetRequestType() const {
+      return DeleteOneMessageRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
   };
 
-  class DeleteOneChatRequest : public Request
-  {
+  class DeleteOneChatRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return DeleteOneChatRequestType; }
+    virtual RequestType GetRequestType() const {
+      return DeleteOneChatRequestType;
+    }
     std::string profileId;
     std::string chatId;
   };
 
-  class DeleteOneContactRequest : public Request
-  {
+  class DeleteOneContactRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return DeleteOneContactRequestType; }
+    virtual RequestType GetRequestType() const {
+      return DeleteOneContactRequestType;
+    }
     std::string profileId;
     std::string contactId;
   };
 
-  class MoveChatRequest : public Request
-  {
+  class MoveChatRequest : public Request {
   public:
     virtual RequestType GetRequestType() const { return MoveChatRequestType; }
     std::string profileId;
@@ -171,48 +174,51 @@ private:
     std::string newChatId;
   };
 
-  class UpdateMessageIsReadRequest : public Request
-  {
+  class UpdateMessageIsReadRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return UpdateMessageIsReadRequestType; }
+    virtual RequestType GetRequestType() const {
+      return UpdateMessageIsReadRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
     bool isRead = false;
   };
 
-  class UpdateMessageIsPinnedRequest : public Request
-  {
+  class UpdateMessageIsPinnedRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return UpdateMessageIsPinnedRequestType; }
+    virtual RequestType GetRequestType() const {
+      return UpdateMessageIsPinnedRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
     bool isPinned = false;
   };
 
-  class UpdateMessageFileInfoRequest : public Request
-  {
+  class UpdateMessageFileInfoRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return UpdateMessageFileInfoRequestType; }
+    virtual RequestType GetRequestType() const {
+      return UpdateMessageFileInfoRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
     std::string fileInfo;
   };
 
-  class UpdateMessageReactionsRequest : public Request
-  {
+  class UpdateMessageReactionsRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return UpdateMessageReactionsRequestType; }
+    virtual RequestType GetRequestType() const {
+      return UpdateMessageReactionsRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::string msgId;
     Reactions reactions;
   };
 
-  class UpdateMuteRequest : public Request
-  {
+  class UpdateMuteRequest : public Request {
   public:
     virtual RequestType GetRequestType() const { return UpdateMuteRequestType; }
     std::string profileId;
@@ -220,8 +226,7 @@ private:
     bool isMuted = false;
   };
 
-  class UpdatePinRequest : public Request
-  {
+  class UpdatePinRequest : public Request {
   public:
     virtual RequestType GetRequestType() const { return UpdatePinRequestType; }
     std::string profileId;
@@ -230,36 +235,40 @@ private:
     int64_t timePinned = -1;
   };
 
-  class ResetSequenceRequest : public Request
-  {
+  class ResetSequenceRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return ResetSequenceRequestType; }
+    virtual RequestType GetRequestType() const {
+      return ResetSequenceRequestType;
+    }
     std::string profileId;
     std::string chatId;
   };
 
-  class UpdateArchivedRequest : public Request
-  {
+  class UpdateArchivedRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return UpdateArchivedRequestType; }
+    virtual RequestType GetRequestType() const {
+      return UpdateArchivedRequestType;
+    }
     std::string profileId;
     std::string chatId;
     bool isArchived = false;
   };
 
-  class AddGroupMembersRequest : public Request
-  {
+  class AddGroupMembersRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return AddGroupMembersRequestType; }
+    virtual RequestType GetRequestType() const {
+      return AddGroupMembersRequestType;
+    }
     std::string profileId;
     std::string chatId;
     std::vector<std::string> memberIds;
   };
 
-  class FetchGroupMembersRequest : public Request
-  {
+  class FetchGroupMembersRequest : public Request {
   public:
-    virtual RequestType GetRequestType() const { return FetchGroupMembersRequestType; }
+    virtual RequestType GetRequestType() const {
+      return FetchGroupMembersRequestType;
+    }
     std::string profileId;
     std::string chatId;
   };
@@ -267,69 +276,111 @@ private:
 public:
   static void Init();
   static void Cleanup();
-  static void SetMessageHandler(const std::function<void(std::shared_ptr<ServiceMessage>)>& p_MessageHandler);
+  static void
+  SetMessageHandler(const std::function<void(std::shared_ptr<ServiceMessage>)>
+                        &p_MessageHandler);
 
-  static void AddFromServiceMessage(const std::string& p_ProfileId, std::shared_ptr<ServiceMessage> p_ServiceMessage);
+  static void
+  AddFromServiceMessage(const std::string &p_ProfileId,
+                        std::shared_ptr<ServiceMessage> p_ServiceMessage);
 
-  static void AddProfile(const std::string& p_ProfileId, bool p_CheckSequence, int p_DirVersion, bool p_IsSetup,
-                         bool p_AllowReadOnly, bool* p_IsRemoved = nullptr);
-  static void AddMessages(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_FromMsgId,
-                          const std::vector<ChatMessage>& p_ChatMessages);
-  static void UpdateMessages(const std::string& p_ProfileId, const std::string& p_ChatId,
-                             const std::vector<ChatMessage>& p_ChatMessages);
-  static void AddChats(const std::string& p_ProfileId, const std::vector<ChatInfo>& p_ChatInfos);
-  static void AddContacts(const std::string& p_ProfileId, bool p_FullSync,
-                          const std::vector<ContactInfo>& p_ContactInfos);
-  static bool FetchChats(const std::string& p_ProfileId, const std::unordered_set<std::string>& p_ChatIds);
-  static bool FetchContacts(const std::string& p_ProfileId);
-  static bool FetchMessagesFrom(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                const std::string& p_FromMsgId,
+  static void AddProfile(const std::string &p_ProfileId, bool p_CheckSequence,
+                         int p_DirVersion, bool p_IsSetup, bool p_AllowReadOnly,
+                         bool *p_IsRemoved = nullptr);
+  static void AddMessages(const std::string &p_ProfileId,
+                          const std::string &p_ChatId,
+                          const std::string &p_FromMsgId,
+                          const std::vector<ChatMessage> &p_ChatMessages);
+  static void UpdateMessages(const std::string &p_ProfileId,
+                             const std::string &p_ChatId,
+                             const std::vector<ChatMessage> &p_ChatMessages);
+  static void AddChats(const std::string &p_ProfileId,
+                       const std::vector<ChatInfo> &p_ChatInfos);
+  static void AddContacts(const std::string &p_ProfileId, bool p_FullSync,
+                          const std::vector<ContactInfo> &p_ContactInfos);
+  static bool FetchChats(const std::string &p_ProfileId,
+                         const std::unordered_set<std::string> &p_ChatIds);
+  static bool FetchContacts(const std::string &p_ProfileId);
+  static bool FetchMessagesFrom(const std::string &p_ProfileId,
+                                const std::string &p_ChatId,
+                                const std::string &p_FromMsgId,
                                 const int p_Limit, const bool p_Sync);
-  static bool FetchOneMessage(const std::string& p_ProfileId, const std::string& p_ChatId,
-                              const std::string& p_MsgId, const bool p_Sync);
-  static bool GetOneMessage(const std::string& p_ProfileId, const std::string& p_ChatId,
-                            const std::string& p_MsgId, std::vector<ChatMessage>& p_ChatMessages);
-  static void FindMessage(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_FromMsgId,
-                          const std::string& p_LastMsgId, const std::string& p_FindText,
-                          const std::string& p_FindMsgId, bool p_FindPinned);
-  static void DeleteOneMessage(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_MsgId);
-  static void DeleteChat(const std::string& p_ProfileId, const std::string& p_ChatId);
-  static void DeleteContact(const std::string& p_ProfileId, const std::string& p_ContactId);
-  static void MoveChat(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_NewChatId);
-  static std::vector<std::string> GetChatIdsSync(const std::string& p_ProfileId);
-  static void UpdateMessageIsRead(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                  const std::string& p_MsgId,
-                                  bool p_IsRead);
-  static void UpdateMessageIsPinned(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                    const std::string& p_MsgId,
+  static bool FetchOneMessage(const std::string &p_ProfileId,
+                              const std::string &p_ChatId,
+                              const std::string &p_MsgId, const bool p_Sync);
+  static bool GetOneMessage(const std::string &p_ProfileId,
+                            const std::string &p_ChatId,
+                            const std::string &p_MsgId,
+                            std::vector<ChatMessage> &p_ChatMessages);
+  static void FindMessage(const std::string &p_ProfileId,
+                          const std::string &p_ChatId,
+                          const std::string &p_FromMsgId,
+                          const std::string &p_LastMsgId,
+                          const std::string &p_FindText,
+                          const std::string &p_FindMsgId, bool p_FindPinned);
+  static void DeleteOneMessage(const std::string &p_ProfileId,
+                               const std::string &p_ChatId,
+                               const std::string &p_MsgId);
+  static void DeleteChat(const std::string &p_ProfileId,
+                         const std::string &p_ChatId);
+  static void DeleteContact(const std::string &p_ProfileId,
+                            const std::string &p_ContactId);
+  static void MoveChat(const std::string &p_ProfileId,
+                       const std::string &p_ChatId,
+                       const std::string &p_NewChatId);
+  static std::vector<std::string>
+  GetChatIdsSync(const std::string &p_ProfileId);
+  static void UpdateMessageIsRead(const std::string &p_ProfileId,
+                                  const std::string &p_ChatId,
+                                  const std::string &p_MsgId, bool p_IsRead);
+  static void UpdateMessageIsPinned(const std::string &p_ProfileId,
+                                    const std::string &p_ChatId,
+                                    const std::string &p_MsgId,
                                     bool p_IsPinned);
-  static void UpdateMessageFileInfo(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                    const std::string& p_MsgId, const std::string& p_FileInfo);
-  static void UpdateMessageReactions(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                     const std::string& p_MsgId, const Reactions& p_Reactions);
-  static void UpdateMute(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsMuted);
-  static void UpdateArchived(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsArchived);
-  static void ResetSequence(const std::string& p_ProfileId, const std::string& p_ChatId);
-  static void UpdatePin(const std::string& p_ProfileId, const std::string& p_ChatId, bool p_IsPinned,
+  static void UpdateMessageFileInfo(const std::string &p_ProfileId,
+                                    const std::string &p_ChatId,
+                                    const std::string &p_MsgId,
+                                    const std::string &p_FileInfo);
+  static void UpdateMessageReactions(const std::string &p_ProfileId,
+                                     const std::string &p_ChatId,
+                                     const std::string &p_MsgId,
+                                     const Reactions &p_Reactions);
+  static void UpdateMute(const std::string &p_ProfileId,
+                         const std::string &p_ChatId, bool p_IsMuted);
+  static void UpdateArchived(const std::string &p_ProfileId,
+                             const std::string &p_ChatId, bool p_IsArchived);
+  static void ResetSequence(const std::string &p_ProfileId,
+                            const std::string &p_ChatId);
+  static void UpdatePin(const std::string &p_ProfileId,
+                        const std::string &p_ChatId, bool p_IsPinned,
                         int64_t p_TimePinned);
-  static void AddGroupMembers(const std::string& p_ProfileId, const std::string& p_ChatId,
-                              const std::vector<std::string>& p_MemberIds);
-  static void FetchGroupMembers(const std::string& p_ProfileId, const std::string& p_ChatId);
-  static std::vector<ContactInfo> FetchGroupMembersSync(const std::string& p_ProfileId, const std::string& p_ChatId);
-  static void Export(const std::string& p_ExportDir);
+  static void AddGroupMembers(const std::string &p_ProfileId,
+                              const std::string &p_ChatId,
+                              const std::vector<std::string> &p_MemberIds);
+  static void FetchGroupMembers(const std::string &p_ProfileId,
+                                const std::string &p_ChatId);
+  static std::vector<ContactInfo>
+  FetchGroupMembersSync(const std::string &p_ProfileId,
+                        const std::string &p_ChatId);
+  static void Export(const std::string &p_ExportDir);
 
 private:
   static void Process();
   static void ProcessRemaining();
   static void EnqueueRequest(std::shared_ptr<Request> p_Request);
   static void PerformRequest(std::shared_ptr<Request> p_Request);
-  static void PerformFetchMessagesFrom(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                       const int64_t p_FromMsgIdTimeSent, const int p_Limit,
-                                       std::vector<ChatMessage>& p_ChatMessages);
-  static void PerformFetchOneMessage(const std::string& p_ProfileId, const std::string& p_ChatId,
-                                     const std::string& p_MsgId, std::vector<ChatMessage>& p_ChatMessages);
+  static void
+  PerformFetchMessagesFrom(const std::string &p_ProfileId,
+                           const std::string &p_ChatId,
+                           const int64_t p_FromMsgIdTimeSent, const int p_Limit,
+                           std::vector<ChatMessage> &p_ChatMessages);
+  static void PerformFetchOneMessage(const std::string &p_ProfileId,
+                                     const std::string &p_ChatId,
+                                     const std::string &p_MsgId,
+                                     std::vector<ChatMessage> &p_ChatMessages);
 
-  static void CallMessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage);
+  static void
+  CallMessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage);
 
 private:
   static std::function<void(std::shared_ptr<ServiceMessage>)> m_MessageHandler;
@@ -337,7 +388,8 @@ private:
   static std::mutex m_DbMutex;
   static std::map<std::string, std::unique_ptr<sqlite::database>> m_Dbs;
   static std::unordered_map<std::string, bool> m_CheckSequence;
-  static std::unordered_map<std::string, std::unordered_map<std::string, bool>> m_UpdatedSequence;
+  static std::unordered_map<std::string, std::unordered_map<std::string, bool>>
+      m_UpdatedSequence;
 
   static bool m_Running;
   static std::thread m_Thread;

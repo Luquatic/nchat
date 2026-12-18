@@ -14,10 +14,10 @@
 
 #include "apputil.h"
 #include "emojilist.h"
-#include "termutil.h"
 #include "log.h"
 #include "messagecache.h"
 #include "sysutil.h"
+#include "termutil.h"
 #include "timeutil.h"
 #include "uicolorconfig.h"
 #include "uiconfig.h"
@@ -28,27 +28,23 @@
 #include "uikeyinput.h"
 #include "uimodel.h"
 
-Ui::Ui()
-{
+Ui::Ui() {
   UiConfig::Init();
 
   m_Controller = std::make_shared<UiController>();
   m_Model = std::make_shared<UiModel>();
 }
 
-Ui::~Ui()
-{
+Ui::~Ui() {
   m_Model.reset();
   m_Controller.reset();
 
   UiConfig::Cleanup();
 }
 
-void Ui::Init()
-{
+void Ui::Init() {
   m_TerminalTitle = UiConfig::GetStr("terminal_title");
-  if (!m_TerminalTitle.empty())
-  {
+  if (!m_TerminalTitle.empty()) {
     printf("\033]0;%s\007", m_TerminalTitle.c_str());
   }
 
@@ -76,8 +72,7 @@ void Ui::Init()
   m_Controller->Init();
 }
 
-void Ui::Cleanup()
-{
+void Ui::Cleanup() {
   UiKeyInput::SetPasteEvents(false);
   m_Controller->Cleanup();
   m_Model->Cleanup();
@@ -91,21 +86,19 @@ void Ui::Cleanup()
   printf("\033[?1004l"); // disable terminal focus in/out event
   UiKeyInput::RestoreMetaSendsEsc();
 
-  if (!m_TerminalTitle.empty())
-  {
+  if (!m_TerminalTitle.empty()) {
     printf("\033]0;%s\007", "");
   }
 
   fflush(stdout);
 }
 
-void Ui::Run()
-{
-  std::unordered_map<std::string, std::shared_ptr<Protocol>> protocols = m_Model->GetProtocols();
+void Ui::Run() {
+  std::unordered_map<std::string, std::shared_ptr<Protocol>> protocols =
+      m_Model->GetProtocols();
 
   // retrieve cached contacts for use until receiving latest from chat service
-  for (auto& protocol : protocols)
-  {
+  for (auto &protocol : protocols) {
     MessageCache::FetchContacts(protocol.first);
   }
 
@@ -113,17 +106,14 @@ void Ui::Run()
 
   raw();
   curs_set(1);
-  while (m_Model->Process() && !AppUtil::IsTerminateRequested())
-  {
+  while (m_Model->Process() && !AppUtil::IsTerminateRequested()) {
     wint_t key = UiController::GetKey(50);
-    if (key != 0)
-    {
+    if (key != 0) {
       m_Model->KeyHandler(key);
     }
   }
 
-  if (AppUtil::IsTerminateRequested())
-  {
+  if (AppUtil::IsTerminateRequested()) {
     const int sig = AppUtil::GetTerminateSignal();
     LOG_WARNING("termination requested by signal %d (%s)", sig, strsignal(sig));
   }
@@ -131,30 +121,23 @@ void Ui::Run()
   LOG_INFO("ui loop end");
 
   // set as offline before logging off
-  for (auto& protocol : protocols)
-  {
+  for (auto &protocol : protocols) {
     m_Model->SetStatusOnline(protocol.first, false);
   }
 
   TimeUtil::Sleep(0.100);
 }
 
-void Ui::AddProtocol(std::shared_ptr<Protocol> p_Protocol)
-{
+void Ui::AddProtocol(std::shared_ptr<Protocol> p_Protocol) {
   m_Model->AddProtocol(p_Protocol);
 }
 
-std::unordered_map<std::string, std::shared_ptr<Protocol>> Ui::GetProtocols()
-{
+std::unordered_map<std::string, std::shared_ptr<Protocol>> Ui::GetProtocols() {
   return m_Model->GetProtocols();
 }
 
-void Ui::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage)
-{
+void Ui::MessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage) {
   m_Model->MessageHandler(p_ServiceMessage);
 }
 
-void Ui::RunKeyDump()
-{
-  UiKeyDump::Run();
-}
+void Ui::RunKeyDump() { UiKeyDump::Run(); }

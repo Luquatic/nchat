@@ -12,18 +12,16 @@
 
 #include "uilistdialog.h"
 
-struct UiGroupMemberListItem
-{
+struct UiGroupMemberListItem {
   std::string memberId;
   std::string name;
 };
 
-class UiGroupMemberListDialog : public UiListDialog
-{
+class UiGroupMemberListDialog : public UiListDialog {
 public:
-  UiGroupMemberListDialog(const UiDialogParams& p_Params,
-                          const std::string& p_ProfileId,
-                          const std::string& p_ChatId);
+  UiGroupMemberListDialog(const UiDialogParams &p_Params,
+                          const std::string &p_ProfileId,
+                          const std::string &p_ChatId);
   virtual ~UiGroupMemberListDialog();
 
   UiGroupMemberListItem GetSelectedItem();

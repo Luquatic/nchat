@@ -7,8 +7,7 @@
 
 #pragma once
 
-class UiScreen
-{
+class UiScreen {
 public:
   UiScreen();
   int W();

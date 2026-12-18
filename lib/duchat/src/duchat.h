@@ -13,8 +13,7 @@
 
 #include "protocol.h"
 
-class DuChat : public Protocol
-{
+class DuChat : public Protocol {
 public:
   DuChat();
   virtual ~DuChat();
@@ -25,11 +24,12 @@ public:
   std::string GetProfileId() const;
   std::string GetProfileDisplayName() const;
   bool HasFeature(ProtocolFeature p_ProtocolFeature) const;
-  bool IsGroupChat(const std::string& p_ChatId) const;
+  bool IsGroupChat(const std::string &p_ChatId) const;
   std::string GetSelfId() const;
 
-  bool SetupProfile(const std::string& p_ProfilesDir, std::string& p_ProfileId);
-  bool LoadProfile(const std::string& p_ProfilesDir, const std::string& p_ProfileId);
+  bool SetupProfile(const std::string &p_ProfilesDir, std::string &p_ProfileId);
+  bool LoadProfile(const std::string &p_ProfilesDir,
+                   const std::string &p_ProfileId);
   bool CloseProfile();
 
   bool Login();
@@ -38,7 +38,9 @@ public:
   void Process();
 
   void SendRequest(std::shared_ptr<RequestMessage> p_RequestMessage);
-  void SetMessageHandler(const std::function<void(std::shared_ptr<ServiceMessage>)>& p_MessageHandler);
+  void
+  SetMessageHandler(const std::function<void(std::shared_ptr<ServiceMessage>)>
+                        &p_MessageHandler);
 
 private:
   void PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage);
@@ -54,4 +56,4 @@ private:
   std::condition_variable m_ProcessCondVar;
 };
 
-extern "C" DuChat* CreateDuChat();
+extern "C" DuChat *CreateDuChat();

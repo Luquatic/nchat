@@ -11,11 +11,12 @@
 
 #include <set>
 
-class UiEmojiListDialog : public UiListDialog
-{
+class UiEmojiListDialog : public UiListDialog {
 public:
-  UiEmojiListDialog(const UiDialogParams& p_Params, const std::string& p_DefaultOption = "",
-                    bool p_HasNoneOption = false, bool p_HasLimitedEmojis = false);
+  UiEmojiListDialog(const UiDialogParams &p_Params,
+                    const std::string &p_DefaultOption = "",
+                    bool p_HasNoneOption = false,
+                    bool p_HasLimitedEmojis = false);
   virtual ~UiEmojiListDialog();
 
   std::wstring GetSelectedEmoji(bool p_EmojiEnabled);
@@ -28,7 +29,7 @@ protected:
   void UpdateList();
 
 private:
-  void SetSelectedEmoji(const std::string& p_Emoji);
+  void SetSelectedEmoji(const std::string &p_Emoji);
 
 private:
   std::vector<std::pair<std::string, std::string>> m_TextEmojis;

@@ -7,18 +7,16 @@
 #include "clip.h"
 #include "clip_lock_impl.h"
 
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 namespace clip {
 
 namespace {
 
 void default_error_handler(ErrorCode code) {
-  static const char* err[] = {
-    "Cannot lock clipboard",
-    "Image format is not supported"
-  };
+  static const char *err[] = {"Cannot lock clipboard",
+                              "Image format is not supported"};
   throw std::runtime_error(err[static_cast<int>(code)]);
 }
 
@@ -26,50 +24,36 @@ void default_error_handler(ErrorCode code) {
 
 error_handler g_error_handler = default_error_handler;
 
-lock::lock(void* native_window_handle)
-  : p(new impl(native_window_handle)) {
-}
+lock::lock(void *native_window_handle) : p(new impl(native_window_handle)) {}
 
 lock::~lock() = default;
 
-bool lock::locked() const {
-  return p->locked();
-}
+bool lock::locked() const { return p->locked(); }
 
-bool lock::clear() {
-  return p->clear();
-}
+bool lock::clear() { return p->clear(); }
 
-bool lock::is_convertible(format f) const {
-  return p->is_convertible(f);
-}
+bool lock::is_convertible(format f) const { return p->is_convertible(f); }
 
-bool lock::set_data(format f, const char* buf, size_t length) {
+bool lock::set_data(format f, const char *buf, size_t length) {
   return p->set_data(f, buf, length);
 }
 
-bool lock::get_data(format f, char* buf, size_t len) const {
+bool lock::get_data(format f, char *buf, size_t len) const {
   return p->get_data(f, buf, len);
 }
 
-size_t lock::get_data_length(format f) const {
-  return p->get_data_length(f);
-}
+size_t lock::get_data_length(format f) const { return p->get_data_length(f); }
 
-bool lock::set_image(const image& img) {
-  return p->set_image(img);
-}
+bool lock::set_image(const image &img) { return p->set_image(img); }
 
-bool lock::get_image(image& img) const {
-  return p->get_image(img);
-}
+bool lock::get_image(image &img) const { return p->get_image(img); }
 
-bool lock::get_image_spec(image_spec& spec) const {
+bool lock::get_image_spec(image_spec &spec) const {
   return p->get_image_spec(spec);
 }
 
 format empty_format() { return 0; }
-format text_format()  { return 1; }
+format text_format() { return 1; }
 format image_format() { return 2; }
 
 bool has(format f) {
@@ -88,17 +72,16 @@ bool clear() {
     return false;
 }
 
-bool set_text(const std::string& value) {
+bool set_text(const std::string &value) {
   lock l;
   if (l.locked()) {
     l.clear();
     return l.set_data(text_format(), value.c_str(), value.size());
-  }
-  else
+  } else
     return false;
 }
 
-bool get_text(std::string& value) {
+bool get_text(std::string &value) {
   lock l;
   if (!l.locked())
     return false;
@@ -113,24 +96,22 @@ bool get_text(std::string& value) {
     l.get_data(f, &buf[0], len);
     value = &buf[0];
     return true;
-  }
-  else {
+  } else {
     value.clear();
     return true;
   }
 }
 
-bool set_image(const image& img) {
+bool set_image(const image &img) {
   lock l;
   if (l.locked()) {
     l.clear();
     return l.set_image(img);
-  }
-  else
+  } else
     return false;
 }
 
-bool get_image(image& img) {
+bool get_image(image &img) {
   lock l;
   if (!l.locked())
     return false;
@@ -142,7 +123,7 @@ bool get_image(image& img) {
   return l.get_image(img);
 }
 
-bool get_image_spec(image_spec& spec) {
+bool get_image_spec(image_spec &spec) {
   lock l;
   if (!l.locked())
     return false;
@@ -154,20 +135,16 @@ bool get_image_spec(image_spec& spec) {
   return l.get_image_spec(spec);
 }
 
-void set_error_handler(error_handler handler) {
-  g_error_handler = handler;
-}
+void set_error_handler(error_handler handler) { g_error_handler = handler; }
 
-error_handler get_error_handler() {
-  return g_error_handler;
-}
+error_handler get_error_handler() { return g_error_handler; }
 
 #ifdef HAVE_XCB_XLIB_H
 static int g_x11_timeout = 1000;
 void set_x11_wait_timeout(int msecs) { g_x11_timeout = msecs; }
 int get_x11_wait_timeout() { return g_x11_timeout; }
 #else
-void set_x11_wait_timeout(int) { }
+void set_x11_wait_timeout(int) {}
 int get_x11_wait_timeout() { return 1000; }
 #endif
 

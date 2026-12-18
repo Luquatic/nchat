@@ -12,10 +12,9 @@
 
 #include "uiviewbase.h"
 
-class UiHistoryView : public UiViewBase
-{
+class UiHistoryView : public UiViewBase {
 public:
-  UiHistoryView(const UiViewParams& p_Params);
+  UiHistoryView(const UiViewParams &p_Params);
   virtual ~UiHistoryView();
 
   virtual void Draw();
@@ -25,14 +24,13 @@ private:
   std::string GetTimeString(int64_t p_TimeSent);
 
 private:
-  struct ImageData
-  {
+  struct ImageData {
     std::string output;
     int cols = 0;
     int rows = 0;
   };
 
-  WINDOW* m_PaddedWin = nullptr;
+  WINDOW *m_PaddedWin = nullptr;
   int m_PaddedH = 0;
   int m_PaddedW = 0;
   int m_HistoryShowCount = 0;
