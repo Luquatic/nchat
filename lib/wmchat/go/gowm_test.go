@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -292,6 +293,99 @@ func newMuteTestDevice(t *testing.T, ctx context.Context, container *sqlstore.Co
 		t.Fatal(err)
 	}
 	return device
+}
+
+type muteRecoveryTransport struct {
+	fetch func(context.Context, appstate.WAPatchName, bool, bool) error
+	send  func(context.Context, *waE2E.Message) (whatsmeow.SendResponse, error)
+}
+
+func (transport muteRecoveryTransport) FetchAppState(ctx context.Context, name appstate.WAPatchName, fullSync, onlyIfNotSynced bool) error {
+	return transport.fetch(ctx, name, fullSync, onlyIfNotSynced)
+}
+
+func (transport muteRecoveryTransport) SendPeerMessage(ctx context.Context, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
+	return transport.send(ctx, msg)
+}
+
+func TestMuteSyncRecoversFailedSnapshotFromPhone(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	container, err := sqlstore.New(ctx, "sqlite3", "file::memory:?_foreign_keys=on", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer container.Close()
+	device := newMuteTestDevice(t, ctx, container)
+	client := whatsmeow.NewClient(device, nil)
+	connID := AddConn(client, t.TempDir(), 0)
+	defer RemoveConn(connID)
+	handler := GetHandler(connID)
+	group := types.NewJID("789", types.GroupServer)
+	AddKnownChat(connID, group.String())
+	recovered := make(chan struct{}, 1)
+	handler.muteRecoveryComplete = recovered
+
+	var published []int64
+	notify := func(_ int, chat, alias string, until int64) {
+		if chat != group.String() || alias != "" {
+			t.Fatalf("unexpected mute target: %q, alias %q", chat, alias)
+		}
+		published = append(published, until)
+	}
+	applyUnmute := func(ctx context.Context, patch appstate.PatchInfo) error {
+		if patch.Mutations[0].Value.GetMuteAction().GetMuted() {
+			t.Fatal("expected an unmute write")
+		}
+		return device.ChatSettings.PutMutedUntil(ctx, group, time.Time{}, patch.Timestamp)
+	}
+	fetches, requests := 0, 0
+	transport := muteRecoveryTransport{
+		fetch: func(_ context.Context, name appstate.WAPatchName, fullSync, onlyIfNotSynced bool) error {
+			fetches++
+			if fetches != 1 || name != appstate.WAPatchRegularHigh || !fullSync || onlyIfNotSynced {
+				t.Fatal("expected one full mute snapshot fetch before phone recovery")
+			}
+			return fmt.Errorf("failed to verify snapshot: %w", appstate.ErrMismatchingLTHash)
+		},
+		send: func(_ context.Context, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
+			requests++
+			request := msg.GetProtocolMessage().GetPeerDataOperationRequestMessage()
+			if request.GetPeerDataOperationRequestType() != waE2E.PeerDataOperationRequestType_COMPANION_SYNCD_SNAPSHOT_FATAL_RECOVERY ||
+				request.GetSyncdCollectionFatalRecoveryRequest().GetCollectionName() != string(appstate.WAPatchRegularHigh) {
+				t.Fatal("expected a recovery snapshot request for the mute collection")
+			}
+			handler.HandleEvent(&events.AppStateSyncComplete{Name: appstate.WAPatchRegularHigh})
+			if len(recovered) != 0 {
+				t.Fatal("ordinary completion mistaken for a phone recovery")
+			}
+			if err := handler.changeChatMute(ctx, client, group.String(), alwaysChoice,
+				func(context.Context, appstate.PatchInfo) error {
+					t.Fatal("mute write sent before recovery")
+					return nil
+				}, notify); err == nil {
+				t.Fatal("unconfirmed mute accepted before recovery")
+			}
+			if err := device.ChatSettings.PutMutedUntil(ctx, group, store.MutedForever, time.Now().Add(-time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			// A fast response can arrive before SendPeerMessage returns.
+			handler.HandleEvent(&events.AppStateSyncComplete{Name: appstate.WAPatchRegularHigh, Version: 42, Recovery: true})
+			return whatsmeow.SendResponse{}, nil
+		},
+	}
+	runMuteSync(ctx, true, recovered, transport, client.Log, func(ctx context.Context) error {
+		return handler.finishMuteSync(ctx, client, notify)
+	})
+	if requests != 1 || !reflect.DeepEqual(published, []int64{muteUntilForever}) {
+		t.Fatalf("got %d recovery requests and mute updates %v", requests, published)
+	}
+	if err := handler.changeChatMute(ctx, client, group.String(), unmuteChoice, applyUnmute, notify); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(published, []int64{muteUntilForever, 0}) {
+		t.Fatalf("confirmed unmute did not publish: %v", published)
+	}
 }
 
 func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {

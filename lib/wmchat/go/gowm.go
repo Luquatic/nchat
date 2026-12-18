@@ -1071,12 +1071,13 @@ func (s *ncSignalLogger) Configure(ss string) {
 type WmEventHandler struct {
 	connId int
 
-	muteSyncMutex    sync.Mutex
-	cancelMuteSync   context.CancelFunc
-	mutesReadySince  atomic.Int64
-	muteSnapshotRead bool
-	publishedMutes   map[types.JID]publishedChatMute
-	pendingMuteTimes map[types.JID]time.Time
+	muteSyncMutex        sync.Mutex
+	cancelMuteSync       context.CancelFunc
+	muteRecoveryComplete chan struct{}
+	mutesReadySince      atomic.Int64
+	muteSnapshotRead     bool
+	publishedMutes       map[types.JID]publishedChatMute
+	pendingMuteTimes     map[types.JID]time.Time
 }
 
 type publishedChatMute struct {
@@ -1088,6 +1089,17 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	switch evt := rawEvt.(type) {
 
 	case *events.AppStateSyncComplete:
+		if evt.Name == appstate.WAPatchRegularHigh {
+			if evt.Recovery {
+				handler.muteSyncMutex.Lock()
+				select {
+				case handler.muteRecoveryComplete <- struct{}{}:
+				default:
+				}
+				handler.muteSyncMutex.Unlock()
+			}
+			return
+		}
 		// this happens after initial logon via QR code
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		if evt.Name == appstate.WAPatchCriticalBlock {
@@ -1248,6 +1260,7 @@ func (handler *WmEventHandler) resetMuteSync() {
 		handler.cancelMuteSync()
 		handler.cancelMuteSync = nil
 	}
+	handler.muteRecoveryComplete = nil
 	handler.mutesReadySince.Store(0)
 	handler.publishedMutes = nil
 }
@@ -1271,36 +1284,85 @@ func (handler *WmEventHandler) startMuteSync(connectedEvent bool) {
 	handler.resetMuteSync()
 	ctx, cancel := context.WithCancel(context.Background())
 	handler.cancelMuteSync = cancel
+	recovered := make(chan struct{}, 1)
+	handler.muteRecoveryComplete = recovered
 	fullSync := !handler.muteSnapshotRead || !connectedEvent
 	handler.muteSyncMutex.Unlock()
 
 	// Fetching app state needs a working socket and can dispatch events itself.
-	go func() {
-		for ctx.Err() == nil {
+	go runMuteSync(ctx, fullSync, recovered, client, client.Log, func(ctx context.Context) error {
+		return handler.finishMuteSync(ctx, client, CWmUpdateMuteNotify)
+	})
+}
+
+type muteSyncTransport interface {
+	FetchAppState(context.Context, appstate.WAPatchName, bool, bool) error
+	SendPeerMessage(context.Context, *waE2E.Message) (whatsmeow.SendResponse, error)
+}
+
+func runMuteSync(ctx context.Context, fullSync bool, recovered <-chan struct{},
+	transport muteSyncTransport, log waLog.Logger, finish func(context.Context) error) {
+	recoverFromPhone := false
+	for ctx.Err() == nil {
+		request, cancelRequest := context.WithTimeout(ctx, 30*time.Second)
+		var err error
+		if recoverFromPhone {
+			err = requestMuteRecovery(request, recovered, transport, log)
+		} else {
 			// A snapshot on startup repairs legacy settings that were stored
 			// under only one alias. Reconnects only need subsequent changes.
-			request, cancelRequest := context.WithTimeout(ctx, 30*time.Second)
-			err := client.FetchAppState(request, appstate.WAPatchRegularHigh, fullSync, false)
-			cancelRequest()
+			err = transport.FetchAppState(request, appstate.WAPatchRegularHigh, fullSync, false)
+		}
+		cancelRequest()
+		if err == nil {
+			if recoverFromPhone {
+				log.Infof("applied WhatsApp mute recovery from primary phone")
+			}
+			recoverFromPhone = false
+			err = finish(ctx)
 			if err == nil {
-				fullSync = false
-				err = handler.finishMuteSync(ctx, client, CWmUpdateMuteNotify)
-				if err == nil {
-					return
-				}
-				fullSync = errors.Is(err, errMuteActionNotStored)
-			}
-			if ctx.Err() != nil {
 				return
 			}
-			LOG_WARNING(fmt.Sprintf("reconcile chat mutes: %v", err))
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(5 * time.Second):
+			fullSync = errors.Is(err, errMuteActionNotStored)
+		} else if errors.Is(err, appstate.ErrMismatchingLTHash) && !recoverFromPhone {
+			// A second server snapshot would fail the same verification.
+			// Avoid resetting the collection while the phone is recovering it.
+			recoverFromPhone = fullSync
+			fullSync = true
+			if recoverFromPhone {
+				log.Warnf("reconcile chat mutes: %v", err)
+				continue
 			}
 		}
-	}()
+		if ctx.Err() != nil {
+			return
+		}
+		log.Warnf("reconcile chat mutes: %v", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func requestMuteRecovery(ctx context.Context, recovered <-chan struct{}, transport muteSyncTransport, log waLog.Logger) error {
+	// A previous request may have completed after its deadline.
+	select {
+	case <-recovered:
+		return nil
+	default:
+	}
+	log.Infof("requesting WhatsApp mute recovery from primary phone")
+	if _, err := transport.SendPeerMessage(ctx, whatsmeow.BuildAppStateRecoveryRequest(appstate.WAPatchRegularHigh)); err != nil {
+		return fmt.Errorf("request WhatsApp mute recovery: %w", err)
+	}
+	select {
+	case <-recovered:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for WhatsApp mute recovery: %w", ctx.Err())
+	}
 }
 
 func (handler *WmEventHandler) finishMuteSync(ctx context.Context, client *whatsmeow.Client, notify func(int, string, string, int64)) error {
