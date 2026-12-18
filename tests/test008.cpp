@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "protocol.h"
 #include "uichatnavigation.h"
 #include "uilistlayout.h"
 
@@ -17,6 +18,43 @@
 static UiChatListItem Item(const std::string &p_ChatId,
                            const std::string &p_Name) {
   return UiChatListItem{"profile", p_ChatId, p_Name, ""};
+}
+
+static void TestFilteredWhatsAppMuteMarker() {
+  ChatInfo group;
+  group.id = "789@g.us";
+  group.isMuted = true;
+  group.muteUntil = 5000;
+  const auto item = [&](int64_t now) {
+    return UiChatListItem::ForChat("WhatsAppMd", group, "Weekend", true, now);
+  };
+  UiChatNavigation navigation;
+  navigation.Focus({item(4999)}, "WhatsAppMd", group.id);
+  navigation.AppendFilter({item(4999)}, "WhatsAppMd", group.id, L"week");
+  unittest::ExpectEqual(std::wstring,
+                        navigation.GetCandidate().DisplayName(9, false, false),
+                        L"Weekend ");
+  unittest::ExpectEqual(std::wstring,
+                        navigation.GetCandidate().DisplayName(6, false, false),
+                        L"Week ");
+  navigation.Reconcile({item(5000)}, "WhatsAppMd", group.id);
+  unittest::ExpectEqual(std::wstring,
+                        navigation.GetCandidate().DisplayName(7, false, false),
+                        L"Weekend");
+  unittest::ExpectTrue(UiChatFilter::Rank({item(4999)}, L"").empty());
+
+  ChatInfo individual;
+  individual.id = "123@s.whatsapp.net";
+  individual.muteUntil = MuteUntilForever;
+  const auto muted = UiChatListItem::ForChat("WhatsAppMd_work", individual,
+                                             "Alice", true, 6000);
+  unittest::ExpectEqual(std::wstring, muted.DisplayName(7, false, false),
+                        L"Alice ");
+  individual.muteUntil = 0;
+  const auto unmuted = UiChatListItem::ForChat("WhatsAppMd_work", individual,
+                                               "Alice", true, 6000);
+  unittest::ExpectEqual(std::wstring, unmuted.DisplayName(5, false, false),
+                        L"Alice");
 }
 
 static void TestFuzzyRankingRewardsContiguousMatches() {
@@ -210,6 +248,7 @@ static void TestListLayoutPreservesSidebarAndChatPane() {
 int main() {
   int rv = 0;
   try {
+    TestFilteredWhatsAppMuteMarker();
     TestFuzzyRankingRewardsContiguousMatches();
     TestFuzzyRankingRewardsWordBoundaries();
     TestFuzzyRankingPreservesEqualScoreOrder();

@@ -1,11 +1,18 @@
 // test012.cpp - Message and reaction notification policy
 #include "uinotificationpolicy.h"
 
+#include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <future>
 #include <string>
 #include <vector>
 
+#include "appconfig.h"
+#include "fileutil.h"
+#include "messagecache.h"
 #include "protocol.h"
+#include "uichatnavigation.h"
 #include "unittest.h"
 
 namespace {
@@ -284,6 +291,119 @@ void TestWhatsAppMuteNotificationEffects() {
   ExpectTrue(notifyMessage().bell);
   ExpectTrue(notifyReaction().desktop);
 }
+
+void TestWhatsAppTimedMuteNotificationEffects() {
+  NotificationContext state;
+  state.context.whatsAppChat = true;
+  state.chat.isMuted = true;
+  state.chat.muteUntil = 5000;
+  auto batch = MessageBatch();
+  auto reaction = LiveReaction();
+  ChatMessage target;
+  target.text = "Coffee";
+
+  const auto messageEffects = [&] {
+    return Evaluate(state.context, batch, {&batch.chatMessages.front()});
+  };
+  const auto reactionEffects = [&] {
+    return Evaluate(state.context, reaction, &target);
+  };
+
+  state.context.now = 4999;
+  ExpectSilent(messageEffects());
+  ExpectSilent(reactionEffects());
+  state.context.mutedNotifyUnread = true;
+  ExpectFalse(messageEffects().desktop);
+  ExpectTrue(messageEffects().bell);
+  ExpectSilent(reactionEffects());
+
+  state.context.now = 5000;
+  state.context.mutedNotifyUnread = false;
+  batch.notificationTime = 4999;
+  reaction.notificationTime = 4999;
+  ExpectSilent(messageEffects());
+  ExpectSilent(reactionEffects());
+
+  batch.notificationTime = 5000;
+  reaction.notificationTime = 5000;
+  batch.suppressNotification = true;
+  ExpectSilent(messageEffects());
+  batch.suppressNotification = false;
+  ExpectTrue(messageEffects().desktop);
+  ExpectTrue(messageEffects().bell);
+  ExpectTrue(reactionEffects().desktop);
+}
+
+void TestWhatsAppCachedMuteOnRestart() {
+  char cacheDir[] = "nchat-mute-test-XXXXXX";
+  ExpectTrue(mkdtemp(cacheDir) != nullptr);
+  FileUtil::SetApplicationDir(cacheDir);
+  AppConfig::Init();
+
+  const std::string profileId = "WhatsAppMd_test";
+  const std::string phoneChat = "123@s.whatsapp.net";
+  const std::string lidChat = "456@lid";
+  MessageCache::Init();
+  MessageCache::AddProfile(profileId, false, 0, true, false);
+  auto cachedMessage = Incoming(101, "Previously read");
+  cachedMessage.isRead = true;
+  MessageCache::AddMessages(profileId, phoneChat, "", {cachedMessage});
+  MessageCache::AddMessages(profileId, lidChat, "", {cachedMessage});
+  auto mute = std::make_shared<UpdateMuteNotify>(profileId);
+  mute->success = true;
+  mute->chatId = phoneChat;
+  mute->alternateChatId = lidChat;
+  mute->isMuted = true;
+  mute->muteUntil = 5000;
+  MessageCache::AddFromServiceMessage(profileId, mute);
+  // A subsequent history chat snapshot does not contain a mute deadline.
+  ChatInfo historyChat;
+  historyChat.id = phoneChat;
+  MessageCache::AddChats(profileId, {historyChat});
+  MessageCache::Cleanup();
+
+  MessageCache::Init();
+  MessageCache::AddProfile(profileId, false, 0, false, false);
+  std::promise<std::vector<ChatInfo>> fetched;
+  auto chats = fetched.get_future();
+  MessageCache::SetMessageHandler([&](std::shared_ptr<ServiceMessage> message) {
+    if (message->GetMessageType() == NewChatsNotifyType) {
+      fetched.set_value(
+          std::static_pointer_cast<NewChatsNotify>(message)->chatInfos);
+    }
+  });
+  MessageCache::FetchChats(profileId, {});
+  const bool ready =
+      chats.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+  MessageCache::Cleanup();
+  AppConfig::Cleanup();
+  FileUtil::RmDir(cacheDir);
+  ExpectTrue(ready);
+  const auto rows = chats.get();
+  ExpectEqual(size_t, rows.size(), 2);
+
+  for (const auto &chat : rows) {
+    NotificationContext state;
+    state.chat = chat;
+    state.context.whatsAppChat = true;
+    auto batch = MessageBatch();
+    batch.chatId = chat.id;
+    const auto notify = [&] {
+      return Evaluate(state.context, batch, {&batch.chatMessages.front()});
+    };
+    const auto label = [&](int64_t now) {
+      return UiChatListItem::ForChat(profileId, chat, "Alice", true, now)
+          .DisplayName(7, false, false);
+    };
+    state.context.now = 4999;
+    ExpectEqual(std::wstring, label(4999), L"Alice ");
+    ExpectSilent(notify());
+    state.context.now = 5001;
+    ExpectEqual(std::wstring, label(5001), L"Alice  ");
+    ExpectTrue(notify().desktop);
+    ExpectTrue(notify().bell);
+  }
+}
 } // namespace
 
 int main() {
@@ -294,4 +414,6 @@ int main() {
   TestReactionTargetAndDelivery();
   TestReactionProvenanceAndSettings();
   TestWhatsAppMuteNotificationEffects();
+  TestWhatsAppTimedMuteNotificationEffects();
+  TestWhatsAppCachedMuteOnRestart();
 }

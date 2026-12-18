@@ -822,18 +822,26 @@ const (
 		ON CONFLICT (our_jid, chat_jid) DO UPDATE SET %[1]s=excluded.%[1]s
 	`
 	getChatSettingsQuery = `
-		SELECT muted_until, pinned, archived FROM whatsmeow_chat_settings WHERE our_jid=$1 AND chat_jid=$2
+		SELECT muted_until, mute_updated_at, pinned, archived FROM whatsmeow_chat_settings WHERE our_jid=$1 AND chat_jid=$2
+	`
+	putMuteQuery = `
+		INSERT INTO whatsmeow_chat_settings (our_jid, chat_jid, muted_until, mute_updated_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (our_jid, chat_jid) DO UPDATE SET
+			muted_until=excluded.muted_until, mute_updated_at=excluded.mute_updated_at
+		WHERE excluded.mute_updated_at >= whatsmeow_chat_settings.mute_updated_at
 	`
 )
 
-func (s *SQLStore) PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil time.Time) error {
+func (s *SQLStore) PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil, updatedAt time.Time) error {
 	var val int64
 	if mutedUntil == store.MutedForever {
 		val = -1
 	} else if !mutedUntil.IsZero() {
-		val = mutedUntil.Unix()
+		val = mutedUntil.UnixMilli()
 	}
-	_, err := s.db.Exec(ctx, fmt.Sprintf(putChatSettingQuery, "muted_until"), s.JID, chat, val)
+
+	_, err := s.db.Exec(ctx, putMuteQuery, s.JID, chat, val, updatedAt.UnixMilli())
 	return err
 }
 
@@ -861,8 +869,8 @@ func (s *SQLStore) GetWASARootSecretID(ctx context.Context, chat types.JID) (id 
 }
 
 func (s *SQLStore) GetChatSettings(ctx context.Context, chat types.JID) (settings types.LocalChatSettings, err error) {
-	var mutedUntil int64
-	err = s.db.QueryRow(ctx, getChatSettingsQuery, s.JID, chat).Scan(&mutedUntil, &settings.Pinned, &settings.Archived)
+	var mutedUntil, muteUpdatedAt int64
+	err = s.db.QueryRow(ctx, getChatSettingsQuery, s.JID, chat).Scan(&mutedUntil, &muteUpdatedAt, &settings.Pinned, &settings.Archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	} else if err != nil {
@@ -873,7 +881,10 @@ func (s *SQLStore) GetChatSettings(ctx context.Context, chat types.JID) (setting
 	if mutedUntil < 0 {
 		settings.MutedUntil = store.MutedForever
 	} else if mutedUntil > 0 {
-		settings.MutedUntil = time.Unix(mutedUntil, 0)
+		settings.MutedUntil = time.UnixMilli(mutedUntil)
+	}
+	if muteUpdatedAt > 0 {
+		settings.MuteUpdatedAt = time.UnixMilli(muteUpdatedAt)
 	}
 	return
 }

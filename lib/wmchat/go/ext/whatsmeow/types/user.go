@@ -86,9 +86,10 @@ type ContactInfo struct {
 type LocalChatSettings struct {
 	Found bool
 
-	MutedUntil time.Time
-	Pinned     bool
-	Archived   bool
+	MutedUntil    time.Time
+	MuteUpdatedAt time.Time
+	Pinned        bool
+	Archived      bool
 }
 
 // IsOnWhatsAppResponse contains information received in response to checking if a phone number is on WhatsApp.

@@ -151,6 +151,12 @@ struct ChatInfo {
   bool isArchived = false;
   int64_t lastMessageTime = -1;
   int64_t muteUntil = MuteUntilUnknown;
+
+  bool IsMuteActive(int64_t p_Now) const {
+    return (muteUntil == MuteUntilUnknown)
+               ? isMuted
+               : IsMuteUntilActive(muteUntil, p_Now);
+  }
 };
 
 enum FileStatus {
@@ -475,6 +481,7 @@ public:
       : ServiceMessage(p_ProfileId) {}
   virtual MessageType GetMessageType() const { return NewChatsNotifyType; }
   bool success = false;
+  bool cached = false;
   std::vector<ChatInfo> chatInfos;
 };
 
@@ -489,6 +496,8 @@ public:
   std::string fromMsgId;
   bool cached = false;
   bool sequence = false;
+  bool suppressNotification = false;
+  int64_t notificationTime = 0; // Receipt time for evaluating timed mute.
 };
 
 class SendMessageNotify : public ServiceMessage {
@@ -685,6 +694,7 @@ public:
   Reactions reactions;
   int64_t liveReactionTime =
       0; // Unix milliseconds for an original incoming reaction addition
+  int64_t notificationTime = 0; // Receipt time for evaluating timed mute.
   std::vector<ChatMessage> cachedTarget;
 };
 

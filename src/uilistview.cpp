@@ -72,25 +72,15 @@ void UiListView::Draw() {
   if (navigationFocused) {
     chatItems = m_Model->GetChatNavigationVisibleItemsLocked();
   } else {
-    const std::vector<std::pair<std::string, std::string>> &chatVec =
-        m_Model->GetChatVecLocked();
-    for (const auto &chatPair : chatVec) {
-      const std::string name = m_Model->GetContactListNameLocked(
-          chatPair.first, chatPair.second, true /*p_AllowId*/,
-          true /*p_AllowAlias*/);
-      chatItems.push_back(
-          UiChatListItem{chatPair.first, chatPair.second, name, name});
-    }
+    chatItems = m_Model->GetChatListItemsLocked();
   }
 
   const bool emojiEnabled = m_Model->GetEmojiEnabledLocked();
-  std::vector<std::string> names;
   std::vector<bool> unreads;
   int activeIndex = -1;
   int candidateIndex = -1;
   for (size_t i = 0; i < chatItems.size(); ++i) {
     const UiChatListItem &item = chatItems[i];
-    std::string name = item.name;
     if ((item.profileId == currentChat.first) &&
         (item.chatId == currentChat.second)) {
       activeIndex = (int)i;
@@ -99,11 +89,7 @@ void UiListView::Draw() {
         (item.chatId == candidate.chatId)) {
       candidateIndex = (int)i;
     }
-    if (m_Model->GetChatIsPinnedLocked(item.profileId, item.chatId)) {
-      name += " *";
-    }
     bool isUnread = m_Model->GetChatIsUnreadLocked(item.profileId, item.chatId);
-    names.push_back(name);
     unreads.push_back(isUnread);
   }
 
@@ -133,9 +119,9 @@ void UiListView::Draw() {
   wbkgd(m_PaddedWin, attribute | colorPair | ' ');
   wattron(m_PaddedWin, attribute | colorPair);
 
-  if (!names.empty()) {
+  if (!chatItems.empty()) {
     int height = m_PaddedH;
-    int count = names.size();
+    int count = chatItems.size();
     int scrollIndex = navigationFocused ? candidateIndex : activeIndex;
     int offset = std::min(std::max(0, scrollIndex - ((height - 1) / 2)),
                           std::max(0, count - height));
@@ -158,13 +144,16 @@ void UiListView::Draw() {
       }
 
       int y = i - offset;
-      std::string name = names[i];
-      if (!emojiEnabled) {
-        name = StrUtil::Textize(name);
-      }
-
-      std::wstring wname =
-          StrUtil::TrimPadWString(StrUtil::ToWString(name), m_PaddedW);
+      static const std::wstring unreadIndicator =
+          StrUtil::ToWString(" " + UiConfig::GetStr("unread_indicator"));
+      const int unreadWidth = StrUtil::WStringWidth(unreadIndicator);
+      const auto &item = chatItems[i];
+      const int nameWidth = (item.showMuteMarker && unreads[i])
+                                ? std::max(m_PaddedW - unreadWidth, 0)
+                                : m_PaddedW;
+      const bool pinned =
+          m_Model->GetChatIsPinnedLocked(item.profileId, item.chatId);
+      const auto name = item.DisplayName(nameWidth, emojiEnabled, pinned);
 
       // selected color takes precedence over unread color for the highlighted
       // row
@@ -174,15 +163,11 @@ void UiListView::Draw() {
         wattron(m_PaddedWin, colorPairUnread);
       }
 
-      UiDrawUtil::AddWStr(m_PaddedWin, y, 0, wname);
+      UiDrawUtil::AddWStr(m_PaddedWin, y, 0, name);
 
       if (unreads[i]) {
-        static const std::string unreadIndicator =
-            " " + UiConfig::GetStr("unread_indicator");
-        static const std::wstring wunread = StrUtil::ToWString(unreadIndicator);
-        UiDrawUtil::AddWStr(m_PaddedWin, y,
-                            (m_PaddedW - StrUtil::WStringWidth(wunread)),
-                            wunread);
+        UiDrawUtil::AddWStr(m_PaddedWin, y, m_PaddedW - unreadWidth,
+                            unreadIndicator);
       }
 
       if (useUnreadColor) {

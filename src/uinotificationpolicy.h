@@ -19,6 +19,7 @@ struct Context {
   const ChatInfo *chat =
       nullptr; // Includes the unread state before this event.
   const int64_t *connectTime = nullptr;
+  int64_t now = 0;
   bool terminalActive = false;
   bool currentChat = false;
   bool desktopEnabled = false;
@@ -28,6 +29,7 @@ struct Context {
   bool bellInactive = false;
   bool bellActive = false;
   bool whatsAppChat = false;
+  bool chatForceMuted = false;
   bool mutedNotifyUnread = false;
   bool notifyEveryUnread = false;
   const std::function<std::string(const std::string &)> contactName;

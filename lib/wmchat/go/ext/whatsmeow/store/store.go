@@ -112,7 +112,7 @@ type ContactStore interface {
 var MutedForever = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
 
 type ChatSettingsStore interface {
-	PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil time.Time) error
+	PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil, updatedAt time.Time) error
 	PutPinned(ctx context.Context, chat types.JID, pinned bool) error
 	PutArchived(ctx context.Context, chat types.JID, archived bool) error
 	PutWASARootSecretID(ctx context.Context, chat types.JID, id types.MessageID) error

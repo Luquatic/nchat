@@ -161,7 +161,9 @@ private:
     bool Process();
     void ProcessTimers();
 
-    void StoreChatInfo(const std::string &p_ProfileId, ChatInfo p_ChatInfo);
+    void StoreChatInfo(const std::string &p_ProfileId, ChatInfo p_ChatInfo,
+                       bool p_Cached = false);
+    void RefreshChatMute(ChatInfo &p_ChatInfo, int64_t p_Now);
     void UpdateChatInfoLastMessageTime(const std::string &p_ProfileId,
                                        const std::string &p_ChatId);
     void UpdateChatInfoIsUnread(const std::string &p_ProfileId,
@@ -355,6 +357,7 @@ private:
     std::unordered_map<std::string, std::unordered_map<std::string, ChatInfo>>
         m_ChatInfos;
     std::map<std::pair<std::string, std::string>, int64_t> m_PendingChatMutes;
+    int64_t m_NextMuteExpiry = 0;
     std::unordered_map<std::string,
                        std::unordered_map<std::string, ContactInfo>>
         m_ContactInfos;
@@ -521,7 +524,7 @@ public:
                              const std::string &p_ChatId);
   std::string GetChatStatusLocked(const std::string &p_ProfileId,
                                   const std::string &p_ChatId);
-  std::vector<std::pair<std::string, std::string>> &GetChatVecLocked();
+  std::vector<UiChatListItem> GetChatListItemsLocked();
   std::string GetContactListNameLocked(const std::string &p_ProfileId,
                                        const std::string &p_ChatId,
                                        bool p_AllowId, bool p_AllowAlias);

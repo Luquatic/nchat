@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -129,5 +131,98 @@ func TestInboundMuteBeforeChatIsKnown(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mute updates = %#v, want %#v", got, want)
+	}
+}
+
+func TestReconcileMuteAfterRestartAndReconnect(t *testing.T) {
+	ctx := context.Background()
+	container, err := sqlstore.New(ctx, "sqlite3", "file::memory:?_foreign_keys=on", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = container.Close() })
+
+	pn := types.NewJID("123", types.DefaultUserServer)
+	lid := types.NewJID("456", types.HiddenUserServer)
+	group := types.NewJID("789", types.GroupServer)
+	if err := container.LIDMap.PutLIDMapping(ctx, lid, pn); err != nil {
+		t.Fatal(err)
+	}
+	device := container.NewDevice()
+	deviceID := types.NewJID("555", types.DefaultUserServer)
+	device.ID = &deviceID
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details:             []byte{0},
+		AccountSignature:    make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32),
+		DeviceSignature:     make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	client := whatsmeow.NewClient(device, nil)
+	connID := AddConn(client, t.TempDir(), 0)
+	t.Cleanup(func() { RemoveConn(connID) })
+	handler := GetHandler(connID)
+
+	type update struct {
+		chat, alias string
+		until       int64
+	}
+	var got map[string]update
+	notify := func(_ int, chat, alias string, until int64) {
+		got[chat] = update{chat, alias, until}
+	}
+	put := func(chat types.JID, until time.Time, updatedAt int64) {
+		t.Helper()
+		if err := device.ChatSettings.PutMutedUntil(ctx, chat, until, time.UnixMilli(updatedAt)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reconcile := func(want map[string]update) {
+		t.Helper()
+		got = make(map[string]update)
+		if handler.canNotifyForChat(pn.String(), 0) || handler.canNotifyForChat(group.String(), 0) {
+			t.Fatal("notification eligible before mute reconciliation")
+		}
+		if err := handler.finishMuteSync(ctx, client, notify); err != nil {
+			t.Fatal(err)
+		}
+		readySince := handler.mutesReadySince.Load()
+		if !handler.canNotifyForChat(pn.String(), readySince) || !handler.canNotifyForChat(group.String(), readySince) {
+			t.Fatal("notifications still gated after mute reconciliation")
+		}
+		if handler.canNotifyForChat(group.String(), readySince-1000) {
+			t.Fatal("offline backlog replayed after mute reconciliation")
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("reconciled mute updates = %#v, want %#v", got, want)
+		}
+	}
+	deadline := int64(1700000000123)
+	put(lid, time.UnixMilli(deadline), deadline-3000)
+	put(group, store.MutedForever, deadline-3000)
+	reconcile(map[string]update{
+		pn.String():    {pn.String(), lid.String(), deadline},
+		group.String(): {group.String(), "", -1},
+	})
+
+	// The phone changed the setting under the other alias while disconnected.
+	handler.stopMuteSync()
+	put(pn, time.Time{}, deadline+1000)
+	put(lid, time.UnixMilli(deadline), deadline-1000)
+	reconcile(map[string]update{
+		pn.String():    {pn.String(), lid.String(), 0},
+		group.String(): {group.String(), "", -1},
+	})
+
+	unmuted := false
+	changedAt := time.UnixMilli(deadline + 2000)
+	put(group, time.Time{}, changedAt.UnixMilli())
+	handler.HandleMute(&events.Mute{
+		JID: group, Timestamp: changedAt, Action: &waSyncAction.MuteAction{Muted: &unmuted},
+	}, notify)
+	if goMute := got[group.String()]; goMute.until != 0 {
+		t.Fatalf("live unmute after reconnect published %#v", goMute)
 	}
 }

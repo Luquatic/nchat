@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "protocol.h"
 #include "strutil.h"
 
 struct UiChatListItem {
@@ -21,6 +22,41 @@ struct UiChatListItem {
   std::string chatId;
   std::string name;
   std::string searchName;
+  bool showMuteMarker = false;
+
+  static UiChatListItem ForChat(const std::string &p_ProfileId,
+                                const ChatInfo &p_Chat,
+                                const std::string &p_Name, bool p_VimMode,
+                                int64_t p_Now) {
+    UiChatListItem item{p_ProfileId, p_Chat.id, p_Name, p_Name};
+    if (p_VimMode && (StrUtil::GetProtocolName(p_ProfileId) == "WhatsAppMd") &&
+        p_Chat.IsMuteActive(p_Now)) {
+      const auto at = p_Chat.id.find('@');
+      if (at != std::string::npos) {
+        const std::string server = p_Chat.id.substr(at + 1);
+        if ((server == "s.whatsapp.net") || (server == "lid") ||
+            (server == "g.us"))
+          item.showMuteMarker = true;
+      }
+    }
+    return item;
+  }
+
+  std::wstring DisplayName(int p_Width, bool p_EmojiEnabled,
+                           bool p_Pinned) const {
+    std::wstring label =
+        StrUtil::ToWString(p_EmojiEnabled ? name : StrUtil::Textize(name));
+    if (showMuteMarker && (p_Width > 0)) {
+      static const std::wstring marker = L"";
+      const int nameWidth = p_Width - StrUtil::WStringWidth(marker) - 1;
+      label = (nameWidth > 0)
+                  ? StrUtil::TrimWString(label, nameWidth) + L" " + marker
+                  : marker;
+    }
+    if (p_Pinned)
+      label += L" *";
+    return StrUtil::TrimPadWString(label, p_Width);
+  }
 };
 
 namespace UiChatFilter {

@@ -881,14 +881,16 @@ std::wstring UiModel::Impl::GetVimClipboardText() {
 std::vector<UiChatListItem> UiModel::Impl::GetChatListItems() {
   std::vector<UiChatListItem> items;
   items.reserve(m_ChatVec.size());
+  const int64_t now = TimeUtil::GetCurrentTimeMSec();
   for (const auto &profileChat : m_ChatVec) {
     const std::string name =
         GetContactListName(profileChat.first, profileChat.second,
                            true /*p_AllowId*/, true /*p_AllowAlias*/);
     if (name.empty())
       continue;
+    const auto &chat = m_ChatInfos.at(profileChat.first).at(profileChat.second);
     items.push_back(
-        UiChatListItem{profileChat.first, profileChat.second, name, name});
+        UiChatListItem::ForChat(profileChat.first, chat, name, m_VimMode, now));
   }
   return items;
 }
@@ -3018,7 +3020,7 @@ void UiModel::Impl::MessageHandler(
         if (IsChatForceHidden(chatInfo.id))
           continue;
 
-        StoreChatInfo(profileId, chatInfo);
+        StoreChatInfo(profileId, chatInfo, newChatsNotify->cached);
 
         if (chatInfo.isArchived)
           continue;
@@ -3436,16 +3438,15 @@ void UiModel::Impl::MessageHandler(
         continue;
 
       const auto chat = chats.find(chatId);
-      if ((chat == chats.end()) || chat->second.id.empty()) {
+      if (chat == chats.end()) {
         if (updateMuteNotify->muteUntil != MuteUntilUnknown)
           m_PendingChatMutes[{profileId, chatId}] = updateMuteNotify->muteUntil;
         continue;
       }
 
       chat->second.muteUntil = updateMuteNotify->muteUntil;
-      chat->second.isMuted =
-          updateMuteNotify->isMuted || IsChatForceMuted(chatId);
-      UpdateChatInfoLastMessageTime(profileId, chatId);
+      chat->second.isMuted = updateMuteNotify->isMuted;
+      RefreshChatMute(chat->second, TimeUtil::GetCurrentTimeMSec());
       updated = true;
     }
 
@@ -3632,6 +3633,18 @@ void UiModel::Impl::ProcessTimers() {
   int64_t nowTimeMs = TimeUtil::GetCurrentTimeMSec();
   int64_t elapsedMs = nowTimeMs - lastTimeMs;
 
+  if ((m_NextMuteExpiry != 0) && (nowTimeMs >= m_NextMuteExpiry)) {
+    m_NextMuteExpiry = 0;
+    for (auto &profile : m_ChatInfos) {
+      for (auto &chat : profile.second) {
+        RefreshChatMute(chat.second, nowTimeMs);
+      }
+    }
+    SortChats();
+    UpdateList();
+    UpdateStatus();
+  }
+
   if (elapsedMs > 200) {
     lastTimeMs = nowTimeMs;
 
@@ -3703,22 +3716,29 @@ void UiModel::Impl::SortChats() {
 }
 
 void UiModel::Impl::StoreChatInfo(const std::string &p_ProfileId,
-                                 ChatInfo p_ChatInfo) {
+                                  ChatInfo p_ChatInfo, bool p_Cached) {
   ChatInfo &chat = m_ChatInfos[p_ProfileId][p_ChatInfo.id];
   const auto pending = m_PendingChatMutes.find({p_ProfileId, p_ChatInfo.id});
   if (pending != m_PendingChatMutes.end()) {
     p_ChatInfo.muteUntil = pending->second;
     m_PendingChatMutes.erase(pending);
-  } else if (p_ChatInfo.muteUntil == MuteUntilUnknown) {
-    // A Boolean-only cache/history snapshot must not replace a live setting.
+  } else if ((p_Cached || (p_ChatInfo.muteUntil == MuteUntilUnknown)) &&
+             (chat.muteUntil != MuteUntilUnknown)) {
+    // A delayed cache read must not replace a confirmed adapter update.
     p_ChatInfo.muteUntil = chat.muteUntil;
   }
 
-  if (p_ChatInfo.muteUntil != MuteUntilUnknown)
-    p_ChatInfo.isMuted =
-        IsMuteUntilActive(p_ChatInfo.muteUntil, TimeUtil::GetCurrentTimeMSec());
-  p_ChatInfo.isMuted = p_ChatInfo.isMuted || IsChatForceMuted(p_ChatInfo.id);
+  RefreshChatMute(p_ChatInfo, TimeUtil::GetCurrentTimeMSec());
   chat = std::move(p_ChatInfo);
+}
+
+void UiModel::Impl::RefreshChatMute(ChatInfo &p_ChatInfo, int64_t p_Now) {
+  p_ChatInfo.isMuted =
+      p_ChatInfo.IsMuteActive(p_Now) || IsChatForceMuted(p_ChatInfo.id);
+  if ((p_ChatInfo.muteUntil > p_Now) &&
+      ((m_NextMuteExpiry == 0) || (p_ChatInfo.muteUntil < m_NextMuteExpiry))) {
+    m_NextMuteExpiry = p_ChatInfo.muteUntil;
+  }
 }
 
 void UiModel::Impl::UpdateChatInfoLastMessageTime(
@@ -3771,6 +3791,7 @@ UiModel::Impl::GetNotificationContext(const std::string &p_ProfileId,
   const auto connected = m_ConnectTime.find(p_ProfileId);
   context.connectTime =
       (connected != m_ConnectTime.end()) ? &connected->second : nullptr;
+  context.now = TimeUtil::GetCurrentTimeMSec();
   context.terminalActive = m_TerminalActive;
   context.currentChat = IsCurrentChat(p_ProfileId, p_ChatId);
   context.desktopEnabled = IsDesktopNotifyEnabled();
@@ -3782,6 +3803,7 @@ UiModel::Impl::GetNotificationContext(const std::string &p_ProfileId,
   context.bellInactive = UiConfig::GetBool("terminal_bell_inactive");
   context.bellActive = UiConfig::GetBool("terminal_bell_active");
   context.whatsAppChat = StrUtil::GetProtocolName(p_ProfileId) == "WhatsAppMd";
+  context.chatForceMuted = IsChatForceMuted(p_ChatId);
   context.mutedNotifyUnread = UiConfig::GetBool("muted_notify_unread");
   context.notifyEveryUnread = UiConfig::GetBool("notify_every_unread");
   return context;
@@ -5971,9 +5993,9 @@ std::string UiModel::GetChatStatusLocked(const std::string &p_ProfileId,
   return GetImpl().GetChatStatus(p_ProfileId, p_ChatId);
 }
 
-std::vector<std::pair<std::string, std::string>> &UiModel::GetChatVecLocked() {
+std::vector<UiChatListItem> UiModel::GetChatListItemsLocked() {
   nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetChatVec();
+  return GetImpl().GetChatListItems();
 }
 
 std::string UiModel::GetContactListNameLocked(const std::string &p_ProfileId,

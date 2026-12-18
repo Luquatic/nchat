@@ -198,8 +198,7 @@ void MessageCache::AddFromServiceMessage(
     std::shared_ptr<UpdateMuteNotify> updateMuteNotify =
         std::static_pointer_cast<UpdateMuteNotify>(p_ServiceMessage);
     if (updateMuteNotify->success) {
-      MessageCache::UpdateMute(p_ProfileId, updateMuteNotify->chatId,
-                               updateMuteNotify->isMuted);
+      MessageCache::UpdateMute(p_ProfileId, *updateMuteNotify);
     }
   } break;
 
@@ -527,7 +526,23 @@ void MessageCache::AddProfile(const std::string &p_ProfileId,
                           << schemaVersion;
     }
 
-    static const int64_t s_SchemaVersion = 12;
+    if (schemaVersion == 12) {
+      LOG_INFO("update db schema 12 to 13");
+
+      *m_Dbs[p_ProfileId] << "BEGIN;";
+      try {
+        *m_Dbs[p_ProfileId] << "ALTER TABLE chats2 ADD COLUMN muteUntil INT "
+                               "NOT NULL DEFAULT -2;";
+        *m_Dbs[p_ProfileId] << "UPDATE version SET schema = 13;";
+        *m_Dbs[p_ProfileId] << "COMMIT;";
+      } catch (const sqlite::sqlite_exception &) {
+        RollbackTransaction(*m_Dbs[p_ProfileId]);
+        throw;
+      }
+      schemaVersion = 13;
+    }
+
+    static const int64_t s_SchemaVersion = 13;
     if (schemaVersion > s_SchemaVersion) {
       LOG_WARNING("cache db schema %d from newer nchat version detected, if "
                   "cache issues are encountered "
@@ -930,15 +945,17 @@ void MessageCache::UpdateMessageReactions(const std::string &p_ProfileId,
 }
 
 void MessageCache::UpdateMute(const std::string &p_ProfileId,
-                              const std::string &p_ChatId, bool p_IsMuted) {
+                              const UpdateMuteNotify &p_Notify) {
   if (!m_CacheEnabled)
     return;
 
   std::shared_ptr<UpdateMuteRequest> updateMuteRequest =
       std::make_shared<UpdateMuteRequest>();
   updateMuteRequest->profileId = p_ProfileId;
-  updateMuteRequest->chatId = p_ChatId;
-  updateMuteRequest->isMuted = p_IsMuted;
+  updateMuteRequest->chatId = p_Notify.chatId;
+  updateMuteRequest->alternateChatId = p_Notify.alternateChatId;
+  updateMuteRequest->isMuted = p_Notify.isMuted;
+  updateMuteRequest->muteUntil = p_Notify.muteUntil;
   EnqueueRequest(updateMuteRequest);
 }
 
@@ -1489,14 +1506,23 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
     try {
       *m_Dbs[profileId] << "BEGIN;";
       for (const auto &chatInfo : addChatsRequest->chatInfos) {
-        *m_Dbs[profileId] << "INSERT INTO " + s_TableChats +
-                                 " "
-                                 "(id, isMuted, isPinned, lastMessageTime, "
-                                 "isArchived) VALUES "
-                                 "(?, ?, ?, ?, ?);"
-                          << chatInfo.id << chatInfo.isMuted
-                          << chatInfo.isPinned << chatInfo.lastMessageTime
-                          << chatInfo.isArchived;
+        *m_Dbs[profileId]
+            << "INSERT INTO " + s_TableChats +
+                   " "
+                   "(id, isMuted, isPinned, lastMessageTime, "
+                   "isArchived, muteUntil) VALUES "
+                   "(?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                   "SET isPinned=excluded.isPinned, "
+                   "lastMessageTime=excluded.lastMessageTime, "
+                   "isArchived=excluded.isArchived, "
+                   "isMuted=CASE WHEN excluded.muteUntil=? "
+                   "AND muteUntil!=? THEN isMuted ELSE excluded.isMuted END, "
+                   "muteUntil=CASE WHEN excluded.muteUntil=? "
+                   "THEN muteUntil ELSE excluded.muteUntil END;"
+            << chatInfo.id << chatInfo.isMuted << chatInfo.isPinned
+            << chatInfo.lastMessageTime << chatInfo.isArchived
+            << chatInfo.muteUntil << MuteUntilUnknown << MuteUntilUnknown
+            << MuteUntilUnknown;
       }
       *m_Dbs[profileId] << "COMMIT;";
     } catch (const sqlite::sqlite_exception &ex) {
@@ -1554,15 +1580,17 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
     try {
       // *INDENT-OFF*
       std::map<std::string, int32_t> chatIdMuted;
+      std::map<std::string, int64_t> chatIdMuteUntil;
       std::map<std::string, int32_t> chatIdPinned;
       std::map<std::string, int64_t> chatIdLastMessageTime;
       std::map<std::string, int32_t> chatIdArchived;
       *m_Dbs[profileId] << "SELECT id, isMuted, isPinned, lastMessageTime, "
-                           "isArchived FROM " +
+                           "isArchived, muteUntil FROM " +
                                s_TableChats + ";" >>
           [&](const std::string &chatId, int32_t isMuted, int32_t isPinned,
-              int64_t lastMessageTime, int32_t isArchived) {
+              int64_t lastMessageTime, int32_t isArchived, int64_t muteUntil) {
             chatIdMuted[chatId] = isMuted;
+            chatIdMuteUntil[chatId] = muteUntil;
             chatIdPinned[chatId] = isPinned;
             chatIdLastMessageTime[chatId] = lastMessageTime;
             chatIdArchived[chatId] = isArchived;
@@ -1580,6 +1608,9 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
               chatInfo.id = chatId;
               chatInfo.isUnread = !isOutgoing && !isRead;
               chatInfo.isMuted = chatIdMuted[chatId];
+              const auto muteUntil = chatIdMuteUntil.find(chatId);
+              if (muteUntil != chatIdMuteUntil.end())
+                chatInfo.muteUntil = muteUntil->second;
               chatInfo.isPinned = chatIdPinned[chatId];
               chatInfo.isArchived = chatIdArchived[chatId];
               chatInfo.lastMessageTime =
@@ -1598,6 +1629,7 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
     std::shared_ptr<NewChatsNotify> newChatsNotify =
         std::make_shared<NewChatsNotify>(profileId);
     newChatsNotify->success = true;
+    newChatsNotify->cached = true;
     newChatsNotify->chatInfos = chatInfos;
     CallMessageHandler(newChatsNotify);
   } break;
@@ -2132,14 +2164,20 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request) {
       return;
 
     const std::string &chatId = updateMuteRequest->chatId;
+    const std::string &alternateChatId = updateMuteRequest->alternateChatId;
     bool isMuted = updateMuteRequest->isMuted;
+    int64_t muteUntil = updateMuteRequest->muteUntil;
 
     try {
-      *m_Dbs[profileId] << "INSERT INTO " + s_TableChats +
-                               " "
-                               "(id, isMuted) VALUES "
-                               "(?, ?) ON CONFLICT(id) DO UPDATE SET isMuted=?;"
-                        << chatId << isMuted << isMuted;
+      *m_Dbs[profileId]
+          << "INSERT INTO " + s_TableChats +
+                 " "
+                 "(id, isMuted, muteUntil) SELECT ?, ?, ? "
+                 "UNION ALL SELECT ?, ?, ? WHERE ? != '' "
+                 "ON CONFLICT(id) DO UPDATE SET "
+                 "isMuted=excluded.isMuted, muteUntil=excluded.muteUntil;"
+          << chatId << isMuted << muteUntil << alternateChatId << isMuted
+          << muteUntil << alternateChatId;
     } catch (const sqlite::sqlite_exception &ex) {
       HANDLE_SQLITE_EXCEPTION(ex);
     }

@@ -42,7 +42,7 @@ endif()
 set(TARGET cgowm)
 set(GOPATH ${OUTPUT_DIR})
 set(SRCS gowm.go cgowm.go go.mod go.sum)
-file(GLOB_RECURSE EXT_SRCS ext/*.go)
+file(GLOB_RECURSE EXT_SRCS ext/*.go ext/*.sql)
 list(APPEND SRCS ${EXT_SRCS})
 set(LIB "libcgowm${LIBSUFFIX}")
 add_custom_command(OUTPUT ${OUTPUT_DIR}/${LIB}

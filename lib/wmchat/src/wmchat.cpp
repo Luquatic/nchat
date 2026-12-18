@@ -835,14 +835,12 @@ void WmNewContactsNotify(int p_ConnId, char *p_ChatId, char *p_Name,
 }
 
 void WmNewChatsNotify(int p_ConnId, char *p_ChatId, int p_IsUnread,
-                      int p_IsMuted, int p_IsPinned, int p_IsArchived,
-                      int p_LastMessageTime) {
+                      int p_IsPinned, int p_IsArchived, int p_LastMessageTime) {
   WmChat *instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr) {
     ChatInfo chatInfo;
     chatInfo.id = std::string(p_ChatId);
     chatInfo.isUnread = (p_IsUnread == 1);
-    chatInfo.isMuted = (p_IsMuted == 1);
     chatInfo.isPinned = (p_IsPinned == 1);
     chatInfo.isArchived = (p_IsArchived == 1);
     chatInfo.lastMessageTime = ((int64_t)p_LastMessageTime) * 1000;
@@ -888,7 +886,8 @@ void WmNewMessagesNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
                          char *p_QuotedId, char *p_FileId, char *p_FilePath,
                          int p_FileStatus, int p_TimeSent, int p_IsRead,
                          int p_IsEdited, int p_SortOffset,
-                         char *p_NotificationBody) {
+                         char *p_NotificationBody, int p_SuppressNotification) {
+  const auto notificationTime = TimeUtil::GetCurrentTimeMSec();
   WmChat *instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr) {
     const std::string chatId = std::string(p_ChatId);
@@ -936,6 +935,8 @@ void WmNewMessagesNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
     newMessagesNotify->chatMessages = std::vector<ChatMessage>({chatMessage});
     newMessagesNotify->cached = false;
     newMessagesNotify->sequence = true;
+    newMessagesNotify->suppressNotification = (p_SuppressNotification == 1);
+    newMessagesNotify->notificationTime = notificationTime;
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest =
         std::make_shared<DeferNotifyRequest>();
@@ -1093,6 +1094,8 @@ void WmNewMessageReactionNotify(int p_ConnId, char *p_ChatId, char *p_MsgId,
     newMessageReactionsNotify->msgId = std::string(p_MsgId);
     newMessageReactionsNotify->reactions = reactions;
     newMessageReactionsNotify->liveReactionTime = p_LiveReactionTime;
+    newMessageReactionsNotify->notificationTime =
+        TimeUtil::GetCurrentTimeMSec();
     if (p_LiveReactionTime != 0) {
       MessageCache::GetOneMessage(instance->GetProfileId(),
                                   newMessageReactionsNotify->chatId,

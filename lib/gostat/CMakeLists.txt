@@ -65,7 +65,7 @@ set(SRCS
   ${WM_GO_DIR}/gowm.go ${WM_GO_DIR}/cgowm.go ${WM_GO_DIR}/go.mod ${WM_GO_DIR}/go.sum
   ${SG_GO_DIR}/gosg.go ${SG_GO_DIR}/cgosg.go ${SG_GO_DIR}/go.mod ${SG_GO_DIR}/go.sum
   ${CMAKE_CURRENT_SOURCE_DIR}/assemble.sh)
-file(GLOB_RECURSE WM_EXT_SRCS ${WM_GO_DIR}/ext/*.go)
+file(GLOB_RECURSE WM_EXT_SRCS ${WM_GO_DIR}/ext/*.go ${WM_GO_DIR}/ext/*.sql)
 file(GLOB_RECURSE SG_EXT_SRCS ${SG_GO_DIR}/ext/*.go)
 list(APPEND SRCS ${WM_EXT_SRCS} ${SG_EXT_SRCS})
 

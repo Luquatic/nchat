@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -184,7 +185,7 @@ func AddConn(conn *whatsmeow.Client, path string, sendType int) int {
 	states[connId] = None
 	timeReads[connId] = make(map[string]time.Time)
 	expirations[connId], _ = LoadMap[uint32](GetExpirationsStorePath(path))
-	handlers[connId] = &WmEventHandler{connId}
+	handlers[connId] = &WmEventHandler{connId: connId}
 	sendTypes[connId] = sendType
 	namesSynced[connId] = false
 	presences[connId] = -1
@@ -1058,6 +1059,12 @@ func (s *ncSignalLogger) Configure(ss string) {
 // event handling
 type WmEventHandler struct {
 	connId int
+
+	muteSyncMutex     sync.Mutex
+	cancelMuteSync    context.CancelFunc
+	mutesReadySince   atomic.Int64
+	muteSnapshotRead  bool
+	confirmedMuteChat map[string]types.JID
 }
 
 func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
@@ -1086,6 +1093,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	case *events.Connected:
 		// connected
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		handler.startMuteSync()
 		handler.HandleConnected()
 		SetState(handler.connId, Connected)
 		CWmSetStatus(handler.connId, FlagOnline)
@@ -1094,11 +1102,13 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	case *events.Disconnected:
 		// disconnected
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		handler.stopMuteSync()
 		CWmClearStatus(handler.connId, FlagOnline)
 
 	case *events.StreamReplaced:
 		// TODO: find out when exactly this happens and how to handle it
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		handler.stopMuteSync()
 
 	case *events.Message:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
@@ -1130,6 +1140,7 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 
 	case *events.LoggedOut:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		handler.stopMuteSync()
 		handler.HandleLoggedOut()
 
 	case *events.QR:
@@ -1213,6 +1224,192 @@ func (handler *WmEventHandler) HandleConnected() {
 			}
 		}
 	}
+}
+
+func (handler *WmEventHandler) resetMuteSync() {
+	if handler.cancelMuteSync != nil {
+		handler.cancelMuteSync()
+		handler.cancelMuteSync = nil
+	}
+	handler.mutesReadySince.Store(0)
+	handler.confirmedMuteChat = nil
+}
+
+func (handler *WmEventHandler) stopMuteSync() {
+	handler.muteSyncMutex.Lock()
+	defer handler.muteSyncMutex.Unlock()
+	handler.resetMuteSync()
+}
+
+func (handler *WmEventHandler) startMuteSync() {
+	client := GetClient(handler.connId)
+	if client == nil {
+		return
+	}
+	handler.muteSyncMutex.Lock()
+	handler.resetMuteSync()
+	ctx, cancel := context.WithCancel(context.Background())
+	handler.cancelMuteSync = cancel
+	fullSync := !handler.muteSnapshotRead
+	handler.muteSyncMutex.Unlock()
+
+	// Fetching app state needs a working socket and can dispatch events itself.
+	go func() {
+		for ctx.Err() == nil {
+			// A snapshot on startup repairs legacy settings that were stored
+			// under only one alias. Reconnects only need subsequent changes.
+			request, cancelRequest := context.WithTimeout(ctx, 30*time.Second)
+			err := client.FetchAppState(request, appstate.WAPatchRegularHigh, fullSync, false)
+			cancelRequest()
+			if err == nil {
+				fullSync = false
+				err = handler.finishMuteSync(ctx, client, CWmUpdateMuteNotify)
+				if err == nil {
+					return
+				}
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			LOG_WARNING(fmt.Sprintf("reconcile chat mutes: %v", err))
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
+			}
+		}
+	}()
+}
+
+func (handler *WmEventHandler) finishMuteSync(ctx context.Context, client *whatsmeow.Client, notify func(int, string, string, int64)) error {
+	handler.muteSyncMutex.Lock()
+	defer handler.muteSyncMutex.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	handler.muteSnapshotRead = true
+	handler.confirmedMuteChat = make(map[string]types.JID)
+	for _, chatID := range GetKnownChats(handler.connId) {
+		jid, err := types.ParseJID(chatID)
+		_, confirmed := handler.confirmedMuteChat[chatID]
+		if err != nil || !isMuteChat(jid) || confirmed {
+			continue
+		}
+		primary, alternate, err := muteChatJIDs(ctx, client, jid)
+		if err != nil {
+			return err
+		}
+		if err := handler.refreshChatMute(ctx, client, primary, alternate, notify); err != nil {
+			return err
+		}
+	}
+	handler.mutesReadySince.Store(time.Now().UnixMilli())
+	return nil
+}
+
+func isMuteChat(jid types.JID) bool {
+	return jid.Server == types.DefaultUserServer || jid.Server == types.HiddenUserServer || jid.Server == types.GroupServer
+}
+
+func muteChatJIDs(ctx context.Context, client *whatsmeow.Client, jid types.JID) (primary, alternate types.JID, err error) {
+	primary = jid
+	switch jid.Server {
+	case types.DefaultUserServer:
+		alternate, err = client.Store.LIDs.GetLIDForPN(ctx, jid)
+	case types.HiddenUserServer:
+		pn, lookupErr := client.Store.LIDs.GetPNForLID(ctx, jid)
+		if !pn.IsEmpty() {
+			primary, alternate = pn, jid
+		}
+		err = lookupErr
+	}
+	return
+}
+
+func (handler *WmEventHandler) refreshChatMute(ctx context.Context, client *whatsmeow.Client, primary, alternate types.JID, notify func(int, string, string, int64)) error {
+	settings, err := readChatMute(ctx, client, primary, alternate)
+	if err != nil {
+		return err
+	}
+	handler.publishChatMute(primary, alternate, muteDeadline(settings.MutedUntil), notify)
+	return nil
+}
+
+func readChatMute(ctx context.Context, client *whatsmeow.Client, primary, alternate types.JID) (types.LocalChatSettings, error) {
+	settings, err := client.Store.ChatSettings.GetChatSettings(ctx, primary)
+	if !alternate.IsEmpty() && err == nil {
+		var lidSettings types.LocalChatSettings
+		lidSettings, err = client.Store.ChatSettings.GetChatSettings(ctx, alternate)
+		// Either alias may carry a newer action, including an explicit unmute.
+		// Prefer the LID on a tie, as pre-migration rows have no action time.
+		if lidSettings.Found && !lidSettings.MuteUpdatedAt.Before(settings.MuteUpdatedAt) {
+			settings = lidSettings
+		}
+	}
+	return settings, err
+}
+
+func muteDeadline(until time.Time) int64 {
+	switch {
+	case until.Equal(store.MutedForever):
+		return muteUntilForever
+	case until.IsZero():
+		return 0
+	default:
+		return until.UnixMilli()
+	}
+}
+
+func (handler *WmEventHandler) publishChatMute(primary, alternate types.JID, until int64, notify func(int, string, string, int64)) {
+	chatID := StrFromJid(primary)
+	var alternateID string
+	if !alternate.IsEmpty() {
+		alternateID = StrFromJid(alternate)
+	}
+	notify(handler.connId, chatID, alternateID, until)
+	if handler.confirmedMuteChat != nil {
+		handler.confirmedMuteChat[chatID] = alternate
+		if alternateID != "" {
+			handler.confirmedMuteChat[alternateID] = primary
+		}
+	}
+}
+
+func (handler *WmEventHandler) canNotifyForChat(chatID string, eventTime int64) bool {
+	AddKnownChat(handler.connId, chatID)
+	jid, err := types.ParseJID(chatID)
+	if err != nil || !isMuteChat(jid) {
+		return true
+	}
+	// Record eligibility before waiting for a refresh to finish. A queued
+	// event that arrived during reconciliation must stay silent.
+	readySince := handler.mutesReadySince.Load()
+	if readySince == 0 || (eventTime != 0 && eventTime < readySince) {
+		return false
+	}
+	handler.muteSyncMutex.Lock()
+	defer handler.muteSyncMutex.Unlock()
+	if handler.mutesReadySince.Load() != readySince {
+		return false
+	}
+	client := GetClient(handler.connId)
+	if client == nil {
+		return false
+	}
+	ctx := context.Background()
+	primary, alternate, err := muteChatJIDs(ctx, client, jid)
+	if err != nil {
+		LOG_WARNING(fmt.Sprintf("resolve mute chat JIDs: %v", err))
+		return false
+	}
+	// A contact can acquire an alternate JID after the initial sync.
+	if confirmedAlias, found := handler.confirmedMuteChat[StrFromJid(primary)]; !found || confirmedAlias != alternate {
+		if err := handler.refreshChatMute(ctx, client, primary, alternate, CWmUpdateMuteNotify); err != nil {
+			LOG_WARNING(fmt.Sprintf("refresh chat mute for %s: %v", chatID, err))
+			return false
+		}
+	}
+	return true
 }
 
 func (handler *WmEventHandler) HandleReceipt(receipt *events.Receipt) {
@@ -1373,7 +1570,6 @@ func (handler *WmEventHandler) HandleHistorySync(historySync *events.HistorySync
 		}
 
 		if hasMessages {
-			isMuted := false
 			isPinned := false
 			isArchived := conversation.GetArchived()
 			ctx := context.TODO()
@@ -1391,18 +1587,16 @@ func (handler *WmEventHandler) HandleHistorySync(historySync *events.HistorySync
 				}
 			}
 			if settings.Found {
-				mutedUntil := settings.MutedUntil.Unix()
-				isMuted = (mutedUntil == -1) || (mutedUntil > time.Now().Unix())
 				isPinned = settings.Pinned
 				isArchived = isArchived || settings.Archived
 			} else {
 				LOG_DEBUG(fmt.Sprintf("Chat settings not found %s", chatId))
 			}
 
-			LOG_TRACE(fmt.Sprintf("Call CWmNewChatsNotify %s muted=%t pinned=%t archived=%t",
-				chatId, isMuted, isPinned, isArchived))
-			CWmNewChatsNotify(handler.connId, chatId, isUnread, BoolToInt(isMuted), BoolToInt(isPinned), BoolToInt(isArchived), lastMessageTime)
-			AddKnownChat(handler.connId, chatId)
+			handler.canNotifyForChat(chatId, 0) // Publish confirmed mute state before the new row.
+			LOG_TRACE(fmt.Sprintf("Call CWmNewChatsNotify %s pinned=%t archived=%t",
+				chatId, isPinned, isArchived))
+			CWmNewChatsNotify(handler.connId, chatId, isUnread, BoolToInt(isPinned), BoolToInt(isArchived), lastMessageTime)
 		} else {
 			LOG_TRACE(fmt.Sprintf("Skip CWmNewChatsNotify %s %d", chatId, len(syncMessages)))
 		}
@@ -1548,17 +1742,12 @@ func (handler *WmEventHandler) HandleMute(mute *events.Mute, notify func(int, st
 		LOG_WARNING("client is nil")
 		return
 	}
-	chatId := GetChatId(client, &mute.JID, nil)
-	var alternateChatId string
-	if chatId != StrFromJid(mute.JID) {
-		// GetChatId resolved the event's LID to its phone-number JID.
-		alternateChatId = StrFromJid(mute.JID)
-	} else if mute.JID.Server == types.DefaultUserServer {
-		if lid, err := client.Store.LIDs.GetLIDForPN(context.TODO(), mute.JID); err == nil && !lid.IsEmpty() {
-			alternateChatId = StrFromJid(lid)
-		}
+	handler.muteSyncMutex.Lock()
+	defer handler.muteSyncMutex.Unlock()
+	primary, alternate, err := muteChatJIDs(context.Background(), client, mute.JID)
+	if err != nil {
+		LOG_WARNING(fmt.Sprintf("resolve mute chat JIDs: %v", err))
 	}
-
 	muteAction := mute.Action
 	if muteAction == nil {
 		LOG_WARNING("mute event missing mute action")
@@ -1572,7 +1761,15 @@ func (handler *WmEventHandler) HandleMute(mute *events.Mute, notify func(int, st
 			muteUntil = muteUntilForever
 		}
 	}
-	notify(connId, chatId, alternateChatId, muteUntil)
+	if client.Store.ChatSettings != nil {
+		// App state is written before dispatch. A different fetch may already
+		// have applied a newer action by the time this event reaches us.
+		settings, err := readChatMute(context.Background(), client, primary, alternate)
+		if err == nil && !settings.MuteUpdatedAt.IsZero() && !settings.MuteUpdatedAt.Before(mute.Timestamp) {
+			muteUntil = muteDeadline(settings.MutedUntil)
+		}
+	}
+	handler.publishChatMute(primary, alternate, muteUntil, notify)
 }
 
 func (handler *WmEventHandler) HandleArchive(archive *events.Archive) {
@@ -3411,6 +3608,9 @@ func WmLogout(connId int) int {
 	}
 
 	// disconnect
+	if handler := GetHandler(connId); handler != nil {
+		handler.stopMuteSync()
+	}
 	client.Disconnect()
 
 	// set state
@@ -3424,6 +3624,9 @@ func WmLogout(connId int) int {
 func WmCleanup(connId int) int {
 
 	LOG_DEBUG("cleanup " + strconv.Itoa(connId))
+	if handler := GetHandler(connId); handler != nil {
+		handler.stopMuteSync()
+	}
 	RemoveConn(connId)
 	return 0
 }

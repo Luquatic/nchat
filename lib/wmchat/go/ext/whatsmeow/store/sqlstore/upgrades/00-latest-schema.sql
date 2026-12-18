@@ -1,4 +1,4 @@
--- v0 -> v16 (compatible with v8+): Latest schema
+-- v0 -> v17 (compatible with v17+): Latest schema
 CREATE TABLE whatsmeow_device (
 	jid TEXT PRIMARY KEY,
 	lid TEXT,
@@ -116,6 +116,7 @@ CREATE TABLE whatsmeow_chat_settings (
 	our_jid       TEXT,
 	chat_jid      TEXT,
 	muted_until   BIGINT  NOT NULL DEFAULT 0,
+	mute_updated_at BIGINT NOT NULL DEFAULT 0,
 	pinned        BOOLEAN NOT NULL DEFAULT false,
 	archived      BOOLEAN NOT NULL DEFAULT false,
 	wasa_root_secret_id TEXT NOT NULL DEFAULT '',

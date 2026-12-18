@@ -223,7 +223,9 @@ private:
     virtual RequestType GetRequestType() const { return UpdateMuteRequestType; }
     std::string profileId;
     std::string chatId;
+    std::string alternateChatId;
     bool isMuted = false;
+    int64_t muteUntil = MuteUntilUnknown;
   };
 
   class UpdatePinRequest : public Request {
@@ -346,7 +348,7 @@ public:
                                      const std::string &p_MsgId,
                                      const Reactions &p_Reactions);
   static void UpdateMute(const std::string &p_ProfileId,
-                         const std::string &p_ChatId, bool p_IsMuted);
+                         const UpdateMuteNotify &p_Notify);
   static void UpdateArchived(const std::string &p_ProfileId,
                              const std::string &p_ChatId, bool p_IsArchived);
   static void ResetSequence(const std::string &p_ProfileId,

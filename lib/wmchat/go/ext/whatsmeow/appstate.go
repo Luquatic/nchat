@@ -285,7 +285,7 @@ func (cli *Client) dispatchAppState(ctx context.Context, name appstate.WAPatchNa
 			}
 		}
 		if cli.Store.ChatSettings != nil {
-			storeUpdateError = cli.Store.ChatSettings.PutMutedUntil(ctx, jid, mutedUntil)
+			storeUpdateError = cli.Store.ChatSettings.PutMutedUntil(ctx, jid, mutedUntil, ts)
 		}
 	case appstate.IndexPin:
 		act := mutation.Action.GetPinAction()

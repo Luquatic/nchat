@@ -193,7 +193,7 @@ func (n *NoopStore) GetAllContacts(ctx context.Context) (map[types.JID]types.Con
 	return nil, n.Error
 }
 
-func (n *NoopStore) PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil time.Time) error {
+func (n *NoopStore) PutMutedUntil(ctx context.Context, chat types.JID, mutedUntil, updatedAt time.Time) error {
 	return n.Error
 }
 
