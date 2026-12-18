@@ -44,7 +44,6 @@
 #include "uigroupmemberlistdialog.h"
 #include "uikeyconfig.h"
 #include "uikeyinput.h"
-#include "uilistview.h"
 #include "uimessagedialog.h"
 #include "uinotificationpolicy.h"
 #include "uiskintonelistdialog.h"
@@ -5472,14 +5471,14 @@ int UiModel::Impl::DrawChatMuteBackground(const UiChatListItem &p_Target,
     return -1;
 
   m_View->Draw(false /*p_Present*/);
-  const int row = m_View->m_UiListView->GetCandidateScreenRow();
+  const int row = m_View->GetChatNavigationCandidateScreenRow();
   if (!p_Resize && (row >= 0) && (p_PreviousRow >= 0) &&
       (row != p_PreviousRow)) {
     // The old overlay may extend past the list's refreshed rows.
     ReinitView();
     m_View->Draw(false /*p_Present*/);
   }
-  return m_View->m_UiListView->GetCandidateScreenRow();
+  return m_View->GetChatNavigationCandidateScreenRow();
 }
 
 bool UiModel::Impl::AutoCompose() {

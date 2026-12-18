@@ -177,6 +177,10 @@ int UiView::GetVisibleListWidth(int p_RequestedWidth) const {
 
 bool UiView::IsListVisible() { return m_UiListView && (m_UiListView->W() > 0); }
 
+int UiView::GetChatNavigationCandidateScreenRow() const {
+  return m_UiListView->GetCandidateScreenRow();
+}
+
 void UiView::SetListDirty(bool p_Dirty) {
   m_UiListView->SetDirty(p_Dirty);
   m_UiListBorderView->SetDirty(p_Dirty);

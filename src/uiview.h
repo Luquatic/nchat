@@ -35,6 +35,7 @@ public:
   bool GetListEnabled();
   bool EnsureListVisible();
   bool IsListVisible();
+  int GetChatNavigationCandidateScreenRow() const;
   void SetListDirty(bool p_Dirty);
   void SetStatusDirty(bool p_Dirty);
   void SetHistoryDirty(bool p_Dirty);
