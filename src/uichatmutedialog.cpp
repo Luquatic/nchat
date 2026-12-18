@@ -73,7 +73,8 @@ bool UiChatMuteDialog::Draw(bool p_Resize) {
     labelWidth = std::max(labelWidth, StrUtil::WStringWidth(choice.first));
   const int width = std::min(labelWidth + 4, COLS);
   const int height = (int)m_Choices.size() + 2;
-  const int y = (row + height <= LINES) ? row : row - height;
+  const int below = row + 1;
+  const int y = (below + height <= LINES) ? below : row - height - 1;
   if ((y < 0) || (width < labelWidth + 2))
     return false;
 
