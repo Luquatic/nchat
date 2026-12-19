@@ -5750,6 +5750,9 @@ void UiModel::KeyHandler(wint_t p_Key) {
   static wint_t keyDescribeImage = UiKeyConfig::GetKey("describe_image");
   static wint_t keySelectMention = UiKeyConfig::GetKey("select_mention");
 
+  const bool isComposerFocusReturn =
+      (p_Key == keyCtrlL) && (p_Key == keyFocusComposer);
+
   bool chatNavigationFocused = false;
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
@@ -5900,6 +5903,9 @@ void UiModel::KeyHandler(wint_t p_Key) {
     OnKeyFindNext();
   } else if (p_Key == keyForwardMsg) {
     OnKeyForwardMsg();
+  } else if ((p_Key == keyGotoChat) && !isComposerFocusReturn &&
+             OnKeyGotoChat()) {
+    return;
   } else if (p_Key == keySelectMention) {
     OnKeySelectMention();
   } else if (p_Key == keyAutoCompose) {
@@ -5909,16 +5915,11 @@ void UiModel::KeyHandler(wint_t p_Key) {
   } else {
     // The default return shortcut is idle here, even during a pending Vim
     // command.
-    if ((p_Key == keyCtrlL) && (p_Key == keyFocusComposer))
+    if (isComposerFocusReturn)
       return;
 
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    if ((p_Key == keyGotoChat) && GetImpl().IsVimNormalIdle()) {
-      lock.unlock();
-      OnKeyGotoChat();
-    } else {
-      GetImpl().VimKeyHandler(p_Key);
-    }
+    GetImpl().VimKeyHandler(p_Key);
   }
 }
 
@@ -6304,12 +6305,15 @@ void UiModel::OnKeyChatMute() {
                 0.7, 6);
 }
 
-void UiModel::OnKeyGotoChat() {
-  // Pre-req
+bool UiModel::OnKeyGotoChat() {
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
+    if (!GetImpl().IsVimNormalIdle())
+      return false;
+
+    // Consume the shortcut while editing, without opening the picker.
     if (GetImpl().GetEditMessageActive())
-      return;
+      return true;
   }
 
   // Open modal dialog without model mutex held
@@ -6326,6 +6330,7 @@ void UiModel::OnKeyGotoChat() {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
     GetImpl().ReinitView();
   }
+  return true;
 }
 
 std::vector<std::string> UiModel::SelectFile() {

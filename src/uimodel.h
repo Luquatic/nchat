@@ -604,7 +604,7 @@ private:
     return m_Impl;
   }
 
-  void OnKeyGotoChat();
+  bool OnKeyGotoChat();
   void OnKeyChatMute();
   std::vector<std::string> SelectFile();
   void OnKeyTransfer();

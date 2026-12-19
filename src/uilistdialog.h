@@ -31,6 +31,7 @@ protected:
 
 private:
   void Draw();
+  const bool m_StartFiltering;
 
 protected:
   bool m_ShadeHidden = false;

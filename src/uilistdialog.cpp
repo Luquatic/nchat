@@ -22,7 +22,8 @@
 
 UiListDialog::UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden,
                            bool p_StartFiltering)
-    : UiDialog(p_Params), m_ShadeHidden(p_ShadeHidden),
+    : UiDialog(p_Params), m_StartFiltering(p_StartFiltering),
+      m_ShadeHidden(p_ShadeHidden),
       m_FilterMode(p_StartFiltering) {
   m_Model->SetListDialogActive(true);
 }
@@ -112,9 +113,12 @@ void UiListDialog::KeyHandler(wint_t p_Key) {
     m_Result = false;
     m_Running = false;
   } else if (m_FilterMode && (p_Key == keyOk)) {
-    m_FilterMode = false;
-    UpdateFooter();
-    OnSelect();
+    // Keep an empty search active in Go to Chat so Esc can clear it.
+    if (!m_StartFiltering || !m_Items.empty()) {
+      m_FilterMode = false;
+      UpdateFooter();
+      OnSelect();
+    }
   } else if (!m_FilterMode && m_VimPendingG) {
     m_VimPendingG = false;
     if (p_Key == L'g') {
