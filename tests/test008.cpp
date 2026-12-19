@@ -33,14 +33,14 @@ static void TestFilteredWhatsAppMuteMarker() {
   navigation.Focus({item(4999)}, "WhatsAppMd", group.id);
   navigation.AppendFilter({item(4999)}, "WhatsAppMd", group.id, L"week");
   unittest::ExpectEqual(std::wstring,
-                        navigation.GetCandidate().DisplayName(9, false, false),
+                        navigation.GetCandidate().DisplayName(9, false, L"", L""),
                         L"Weekend ");
   unittest::ExpectEqual(std::wstring,
-                        navigation.GetCandidate().DisplayName(6, false, false),
+                        navigation.GetCandidate().DisplayName(6, false, L"", L""),
                         L"Week ");
   navigation.Reconcile({item(5000)}, "WhatsAppMd", group.id);
   unittest::ExpectEqual(std::wstring,
-                        navigation.GetCandidate().DisplayName(7, false, false),
+                        navigation.GetCandidate().DisplayName(7, false, L"", L""),
                         L"Weekend");
   unittest::ExpectTrue(UiChatFilter::Rank({item(4999)}, L"").empty());
 
@@ -49,13 +49,19 @@ static void TestFilteredWhatsAppMuteMarker() {
   individual.muteUntil = MuteUntilForever;
   const UiChatListItem muted{"WhatsAppMd_work", individual.id, "Alice", "Alice",
                              individual.IsMuteActive(6000)};
-  unittest::ExpectEqual(std::wstring, muted.DisplayName(7, false, false),
+  unittest::ExpectEqual(std::wstring, muted.DisplayName(7, false, L"", L""),
                         L"Alice ");
+  unittest::ExpectEqual(std::wstring, muted.DisplayName(7, false, L"", L"!!"),
+                        L"Alic !!");
+  unittest::ExpectEqual(std::wstring, muted.DisplayName(5, false, L"", L""),
+                        L"Alice");
   individual.muteUntil = 0;
   const UiChatListItem unmuted{"WhatsAppMd_work", individual.id, "Alice",
                                "Alice", individual.IsMuteActive(6000)};
-  unittest::ExpectEqual(std::wstring, unmuted.DisplayName(5, false, false),
+  unittest::ExpectEqual(std::wstring, unmuted.DisplayName(5, false, L"", L""),
                         L"Alice");
+  unittest::ExpectEqual(std::wstring, unmuted.DisplayName(7, false, L"@", L""),
+                        L"Alice @");
 }
 
 static void TestFuzzyRankingRewardsContiguousMatches() {

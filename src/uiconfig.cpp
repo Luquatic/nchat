@@ -62,6 +62,7 @@ void UiConfig::Init() {
       {"message_edit_command", ""},
       {"message_open_command", ""},
       {"muted_indicate_unread", "1"},
+      {"muted_indicator", "\xee\xb0\x88"},
       {"muted_notify_unread", "0"},
       {"muted_position_by_timestamp", "1"},
       {"newsletter", "1"},

@@ -247,6 +247,7 @@ void UiKeyConfig::Init(bool p_MapKeys) {
       {"forward_msg", "\\33\\162"},      // alt/opt-r
       {"focus_chat_list", "KEY_CTRLH"},
       {"focus_composer", "KEY_CTRLL"},
+      {"mute_chat", "\\33\\155"}, // alt/opt-m
       {"goto_chat", "/"},
       {"other_commands_help", "KEY_CTRL]"},
       {"decrease_list_width", "\\33\\54"}, // alt/opt-,
@@ -301,7 +302,7 @@ void UiKeyConfig::Init(bool p_MapKeys) {
 void UiKeyConfig::ResolvePaneBindings(
     const std::map<std::string, std::string> &p_Defaults) {
   static const std::set<std::string> paneBindings = {
-      "focus_chat_list", "focus_composer", "toggle_list"};
+      "focus_chat_list", "focus_composer", "mute_chat", "toggle_list"};
   std::set<int> existingKeys;
   for (const auto &binding : m_Config.GetMap()) {
     const bool customToggle = (binding.first == "toggle_list") &&
@@ -332,6 +333,9 @@ void UiKeyConfig::ResolvePaneBindings(
                                   'k',
                                   ChatFilterClearKey,
                                   GetKey("ok"),
+                                  GetKeyCode("KEY_RETURN"),
+                                  GetKeyCode("KEY_CTRLM"),
+                                  GetKeyCode("KEY_ENTER"),
                                   GetKey("up"),
                                   GetKey("down"),
                                   GetKey("backspace"),
@@ -344,13 +348,19 @@ void UiKeyConfig::ResolvePaneBindings(
     if (key == -1)
       continue;
     if (((binding == p_Defaults.at(action)) && existingKeys.count(key)) ||
-        ((action == "focus_composer") &&
-         (listKeys.count(key) || IsChatMuteKey(key)))) {
+        (((action == "focus_composer") || (action == "mute_chat")) &&
+         listKeys.count(key))) {
       LOG_WARNING("binding for '%s' conflicts with an existing action",
                   action.c_str());
       unavailablePaneBindings.insert(action);
     }
     LOG_TRACE("cfg '%s' to use code 0x%x", action.c_str(), GetKey(action));
+  }
+
+  const int muteKey = GetKey("mute_chat");
+  if ((muteKey != -1) && (muteKey == GetKey("focus_composer"))) {
+    LOG_WARNING("binding for 'mute_chat' conflicts with 'focus_composer'");
+    unavailablePaneBindings.insert("mute_chat");
   }
 
   const int toggleKey = GetKey("toggle_list");
@@ -373,12 +383,6 @@ std::string UiKeyConfig::GetStr(const std::string &p_Param) {
 
 int UiKeyConfig::GetKey(const std::string &p_Param) {
   return GetKeyCode(GetStr(p_Param));
-}
-
-bool UiKeyConfig::IsChatMuteKey(int p_Key) {
-  return (p_Key == GetKeyCode("KEY_CTRLM")) ||
-         (p_Key == GetKeyCode("KEY_RETURN")) ||
-         (p_Key == GetKeyCode("KEY_ENTER"));
 }
 
 std::string UiKeyConfig::GetKeyName(int p_KeyCode) {

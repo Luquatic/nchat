@@ -5734,6 +5734,7 @@ void UiModel::KeyHandler(wint_t p_Key) {
   static wint_t keyForwardMsg = UiKeyConfig::GetKey("forward_msg");
   static wint_t keyFocusChatList = UiKeyConfig::GetKey("focus_chat_list");
   static wint_t keyFocusComposer = UiKeyConfig::GetKey("focus_composer");
+  static const wint_t keyMuteChat = UiKeyConfig::GetKey("mute_chat");
   static const wint_t keyCtrlL = UiKeyConfig::GetKeyCode("KEY_CTRLL");
   static wint_t keyGotoChat = UiKeyConfig::GetKey("goto_chat");
 
@@ -5771,7 +5772,8 @@ void UiModel::KeyHandler(wint_t p_Key) {
         GetImpl().FocusChatNavigation();
         return;
       }
-      if (chatNavigationFocused && UiKeyConfig::IsChatMuteKey(p_Key)) {
+      if (chatNavigationFocused && (keyMuteChat != WEOF) &&
+          (p_Key == keyMuteChat)) {
         lock.unlock();
         OnKeyChatMute();
         return;

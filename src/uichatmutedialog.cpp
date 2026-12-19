@@ -29,6 +29,8 @@ UiChatMuteDialog::UiChatMuteDialog(UiModel &p_Model,
 UiChatMuteDialog::~UiChatMuteDialog() { UiKeyInput::CancelPastes(); }
 
 bool UiChatMuteDialog::Run(SetChatMuteRequest::Choice &p_Choice) {
+  const wint_t keyReturn = UiKeyConfig::GetKeyCode("KEY_RETURN");
+  const wint_t keyEnter = UiKeyConfig::GetKeyCode("KEY_ENTER");
   const wint_t keyUp = UiKeyConfig::GetKeyCode("KEY_UP");
   const wint_t keyDown = UiKeyConfig::GetKeyCode("KEY_DOWN");
   const wint_t keyFocusIn = UiKeyConfig::GetKey("terminal_focus_in");
@@ -43,7 +45,7 @@ bool UiChatMuteDialog::Run(SetChatMuteRequest::Choice &p_Choice) {
     resized = (key == keyResize);
     if ((key == 27) || (key == keyQuit)) {
       return false;
-    } else if (UiKeyConfig::IsChatMuteKey(key)) {
+    } else if ((key == keyReturn) || (key == keyEnter) || (key == L'\r')) {
       p_Choice = m_Choices.at(m_Index).second;
       return true;
     } else if (UiKeyInput::IsPasteKey(key)) {
@@ -74,7 +76,7 @@ bool UiChatMuteDialog::Draw(bool p_Resize) {
   const int width = std::min(labelWidth + 4, COLS);
   const int height = (int)m_Choices.size() + 2;
   const int below = row + 1;
-  const int y = (below + height <= LINES) ? below : row - height - 1;
+  const int y = (below + height <= LINES) ? below : row - height;
   if ((y < 0) || (width < labelWidth + 2))
     return false;
 

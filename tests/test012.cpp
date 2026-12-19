@@ -471,7 +471,7 @@ void TestWhatsAppCachedMuteOnRestart() {
     const auto label = [&](int64_t now) {
       return UiChatListItem{profileId, chat.id, "Alice", "Alice",
                             chat.IsMuteActive(now)}
-          .DisplayName(7, false, false);
+          .DisplayName(7, false, L"", L"");
     };
     state.context.now = 4999;
     ExpectEqual(std::wstring, label(4999), L"Alice ");

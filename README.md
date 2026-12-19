@@ -498,6 +498,7 @@ This configuration file holds general user interface settings. Default content:
     message_edit_command=
     message_open_command=
     muted_indicate_unread=1
+    muted_indicator=
     muted_notify_unread=0
     muted_position_by_timestamp=1
     newsletter=1
@@ -816,6 +817,11 @@ otherwise use `less`.
 Specifies whether chat list should indicate unread status `*` for muted chats.
 This also determines whether the such chats are included in jump to unread.
 
+### muted_indicator
+
+Specifies the icon shown next to muted chats in the chat list in Vim mode. Set
+it to an empty value to hide the icon.
+
 ### muted_notify_unread
 
 Specifies whether to notify (terminal bell) new unread messages in muted chats.
@@ -980,6 +986,8 @@ outside filter input.
 Enter and `Ctrl-L` open the highlighted chat. If there is no highlight,
 `Ctrl-L` returns to the composer in the current chat. When editing a sent message,
 either key returns to that edit; finish or cancel it before switching chats.
+`Alt-M` opens the mute menu for the highlighted WhatsApp chat. To change this
+shortcut, set `mute_chat` in `key.conf`.
 Candidate matches are ranked by contiguous, word-boundary, early, and tightly
 grouped characters.
 
@@ -1040,6 +1048,7 @@ This configuration file holds user interface key bindings. Default content:
     kill_word=\33\133\63\73\63\176,\33\50,\33\33\133\63\176
     left=KEY_LEFT
     linebreak=KEY_RETURN
+    mute_chat=\33\155
     next_chat=KEY_TAB
     next_page=KEY_NPAGE
     ok=KEY_RETURN

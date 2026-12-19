@@ -170,10 +170,8 @@ void UiHelpView::Draw() {
     std::vector<std::wstring> helpItems;
     AppendHelpItem("focus_composer", p_Editing ? "BackToEdit" : "Open/Back",
                    helpItems);
-    helpItems.push_back(L"Ctrl-M Mute");
-    if (!UiKeyConfig::IsChatMuteKey(UiKeyConfig::GetKey("ok"))) {
-      AppendHelpItem("ok", p_Editing ? "BackToEdit" : "Open", helpItems);
-    }
+    AppendHelpItem("ok", p_Editing ? "BackToEdit" : "Open", helpItems);
+    AppendHelpItem("mute_chat", "Mute", helpItems);
     return helpItems;
   };
 
@@ -534,7 +532,8 @@ std::string UiHelpView::GetKeyDisplay(const std::string &p_Func) {
     return keyName.substr(4);
   }
 
-  if (((p_Func == "focus_chat_list") || (p_Func == "focus_composer")) &&
+  if (((p_Func == "focus_chat_list") || (p_Func == "focus_composer") ||
+       (p_Func == "mute_chat")) &&
       (UiKeyConfig::GetKey(p_Func) != -1)) {
     return keyName;
   }
