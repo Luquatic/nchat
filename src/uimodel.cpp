@@ -475,21 +475,16 @@ UiModel::Impl::~Impl() {}
 
 void UiModel::Impl::Init() {
   m_View->Init();
-  m_VimMode = (UiConfig::GetNum("vim_mode") == 1);
   m_VimInsertEscape = StrUtil::ToWString(UiConfig::GetStr("vim_insert_escape"));
   m_VimInsertEscapeTimeoutMs = UiConfig::GetNum("vim_insert_escape_timeout_ms");
   m_VimInsertMode = false; // start in normal mode, matching Vim
-  if (m_VimMode) {
-    fputs("\033[2 q", stdout); // steady block cursor: start in normal mode
-    fflush(stdout);
-  }
+  fputs("\033[2 q", stdout); // steady block cursor: start in normal mode
+  fflush(stdout);
 }
 
 void UiModel::Impl::Cleanup() {
-  if (m_VimMode) {
-    fputs("\033[0 q", stdout); // restore terminal default cursor
-    fflush(stdout);
-  }
+  fputs("\033[0 q", stdout); // restore terminal default cursor
+  fflush(stdout);
 }
 
 void UiModel::Impl::AnyUserKeyInput() {
@@ -635,7 +630,7 @@ void UiModel::Impl::OnKeyOtherCommandsHelp() {
 void UiModel::Impl::EntryKeyHandler(wint_t p_Key) {
   AnyUserKeyInput();
 
-  if (m_VimMode && m_VimInsertMode) {
+  if (m_VimInsertMode) {
     BeginVimEdit();
   }
 
@@ -890,9 +885,8 @@ std::vector<UiChatListItem> UiModel::Impl::GetChatListItems() {
     if (name.empty())
       continue;
     const auto &chat = m_ChatInfos.at(profileChat.first).at(profileChat.second);
-    const bool showMuteMarker = m_VimMode &&
-                                SupportsChatMute(profileChat.first, chat.id) &&
-                                chat.IsMuteActive(now);
+    const bool showMuteMarker =
+        SupportsChatMute(profileChat.first, chat.id) && chat.IsMuteActive(now);
     items.push_back({profileChat.first, chat.id, name, name, showMuteMarker});
   }
   return items;
@@ -1434,12 +1428,14 @@ void UiModel::Impl::VimRepeatLast(int p_Count) {
   }
 }
 
-void UiModel::Impl::VimKeyHandler(wint_t p_Key) {
-  if (!m_VimMode) {
-    EntryKeyHandler(p_Key);
-    return;
-  }
+bool UiModel::Impl::IsVimNormalIdle() const {
+  return !m_VimInsertMode && !m_VimVisual && (m_VimCount == 0) &&
+         (m_VimPendingKey == 0) && !m_VimPendingG &&
+         (m_VimPendingFind == 0) && (m_VimPendingTextObj == 0) &&
+         !m_VimPendingReplace;
+}
 
+void UiModel::Impl::VimKeyHandler(wint_t p_Key) {
   if (m_VimInsertMode && (m_VimInsertEscapeTimeMs != 0)) {
     const int64_t elapsedMs =
         TimeUtil::GetCurrentTimeMSec() - m_VimInsertEscapeTimeMs;
@@ -2775,8 +2771,7 @@ void UiModel::Impl::InsertEmoji(const std::wstring &p_Emoji) {
   int &entryPos = m_EntryPos[profileId][chatId];
   std::wstring &entryStr = m_EntryStr[profileId][chatId];
 
-  if (m_VimMode)
-    BeginVimEdit();
+  BeginVimEdit();
   entryStr.insert(entryPos, p_Emoji);
   entryPos += p_Emoji.size();
 
@@ -2785,7 +2780,7 @@ void UiModel::Impl::InsertEmoji(const std::wstring &p_Emoji) {
     entryPos += 1;
   }
 
-  if (m_VimMode && !m_VimInsertMode)
+  if (!m_VimInsertMode)
     CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
@@ -2799,12 +2794,11 @@ void UiModel::Impl::InsertText(const std::wstring &p_Text) {
   int &entryPos = m_EntryPos[profileId][chatId];
   std::wstring &entryStr = m_EntryStr[profileId][chatId];
 
-  if (m_VimMode)
-    BeginVimEdit();
+  BeginVimEdit();
   entryStr.insert(entryPos, p_Text);
   entryPos += p_Text.size();
 
-  if (m_VimMode && !m_VimInsertMode)
+  if (!m_VimInsertMode)
     CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
@@ -4569,12 +4563,11 @@ void UiModel::Impl::Cut() {
     std::string text = StrUtil::ToString(entryStr);
     Clipboard::SetText(text);
 
-    if (m_VimMode)
-      BeginVimEdit();
+    BeginVimEdit();
     entryStr.clear();
     entryPos = 0;
 
-    if (m_VimMode && !m_VimInsertMode)
+    if (!m_VimInsertMode)
       CommitVimEdit();
     SetTyping(profileId, chatId, true);
     UpdateEntry();
@@ -4632,12 +4625,11 @@ void UiModel::Impl::PasteText(const std::string &p_Text) {
 
   SanitizeEntryStr(text);
   std::wstring wtext = StrUtil::ToWString(text);
-  if (m_VimMode)
-    BeginVimEdit();
+  BeginVimEdit();
   entryStr.insert(entryPos, wtext);
   entryPos += wtext.size();
 
-  if (m_VimMode && !m_VimInsertMode)
+  if (!m_VimInsertMode)
     CommitVimEdit();
   SetTyping(profileId, chatId, true);
   UpdateEntry();
@@ -4996,11 +4988,10 @@ void UiModel::Impl::CallExternalEdit(const std::string &p_EditorCmd) {
       str = str.substr(0, str.length() - 1);
     }
 
-    if (m_VimMode)
-      BeginVimEdit();
+    BeginVimEdit();
     entryStr = StrUtil::ToWString(str);
     entryPos = (int)entryStr.size();
-    if (m_VimMode && !m_VimInsertMode)
+    if (!m_VimInsertMode)
       CommitVimEdit();
   } else {
     LOG_WARNING("external editor exited with %d", rv);
@@ -5564,11 +5555,10 @@ bool UiModel::Impl::AutoCompose() {
       str = StrUtil::Textize(str);
     }
 
-    if (m_VimMode)
-      BeginVimEdit();
+    BeginVimEdit();
     entryStr = StrUtil::ToWString(str);
     entryPos = (int)entryStr.size();
-    if (m_VimMode && !m_VimInsertMode)
+    if (!m_VimInsertMode)
       CommitVimEdit();
   }
 
@@ -5760,27 +5750,23 @@ void UiModel::KeyHandler(wint_t p_Key) {
   static wint_t keyDescribeImage = UiKeyConfig::GetKey("describe_image");
   static wint_t keySelectMention = UiKeyConfig::GetKey("select_mention");
 
-  bool vimMode = false;
   bool chatNavigationFocused = false;
   {
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    vimMode = GetImpl().GetVimMode();
     chatNavigationFocused = GetImpl().GetChatNavigationFocused();
-    if (vimMode) {
-      if (!chatNavigationFocused && (p_Key == keyFocusChatList)) {
-        GetImpl().FocusChatNavigation();
-        return;
-      }
-      if (chatNavigationFocused && UiKeyConfig::IsChatMuteKey(p_Key)) {
-        lock.unlock();
-        OnKeyChatMute();
-        return;
-      }
-      if (chatNavigationFocused && (p_Key == keyFocusComposer)) {
-        GetImpl().AnyUserKeyInput();
-        GetImpl().OpenChatNavigationCandidate(false /*p_RefreshCurrentChat*/);
-        return;
-      }
+    if (!chatNavigationFocused && (p_Key == keyFocusChatList)) {
+      GetImpl().FocusChatNavigation();
+      return;
+    }
+    if (chatNavigationFocused && UiKeyConfig::IsChatMuteKey(p_Key)) {
+      lock.unlock();
+      OnKeyChatMute();
+      return;
+    }
+    if (chatNavigationFocused && (p_Key == keyFocusComposer)) {
+      GetImpl().AnyUserKeyInput();
+      GetImpl().OpenChatNavigationCandidate(false /*p_RefreshCurrentChat*/);
+      return;
     }
   }
 
@@ -5914,8 +5900,6 @@ void UiModel::KeyHandler(wint_t p_Key) {
     OnKeyFindNext();
   } else if (p_Key == keyForwardMsg) {
     OnKeyForwardMsg();
-  } else if (!vimMode && (p_Key == keyGotoChat)) {
-    OnKeyGotoChat();
   } else if (p_Key == keySelectMention) {
     OnKeySelectMention();
   } else if (p_Key == keyAutoCompose) {
@@ -5925,11 +5909,16 @@ void UiModel::KeyHandler(wint_t p_Key) {
   } else {
     // The default return shortcut is idle here, even during a pending Vim
     // command.
-    if (vimMode && (p_Key == keyCtrlL) && (p_Key == keyFocusComposer))
+    if ((p_Key == keyCtrlL) && (p_Key == keyFocusComposer))
       return;
 
     std::unique_lock<owned_mutex> lock(m_ModelMutex);
-    GetImpl().VimKeyHandler(p_Key);
+    if ((p_Key == keyGotoChat) && GetImpl().IsVimNormalIdle()) {
+      lock.unlock();
+      OnKeyGotoChat();
+    } else {
+      GetImpl().VimKeyHandler(p_Key);
+    }
   }
 }
 
@@ -6166,11 +6155,6 @@ bool UiModel::GetVimInsertModeLocked() {
   return GetImpl().GetVimInsertMode();
 }
 
-bool UiModel::GetVimModeLocked() {
-  nc_assert(m_ModelMutex.owns_lock());
-  return GetImpl().GetVimMode();
-}
-
 bool UiModel::GetVimVisualLocked() {
   nc_assert(m_ModelMutex.owns_lock());
   return GetImpl().GetVimVisual();
@@ -6330,7 +6314,7 @@ void UiModel::OnKeyGotoChat() {
 
   // Open modal dialog without model mutex held
   UiDialogParams params(this, "Go to Chat", 0.75, 0.65);
-  UiChatListDialog dialog(params);
+  UiChatListDialog dialog(params, true /*p_StartFiltering*/);
   if (dialog.Run()) {
     UiChatListItem selectedChatListItem = dialog.GetSelectedChatItem();
     std::pair<std::string, std::string> newCurrentChat = std::make_pair(

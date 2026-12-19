@@ -263,9 +263,6 @@ void UiKeyConfig::Init(bool p_MapKeys) {
   const std::string configPath(FileUtil::GetApplicationDir() +
                                std::string("/key.conf"));
   m_Config = Config(configPath, defaultConfig);
-  if (m_Config.Get("goto_chat") == "KEY_CTRLN") {
-    m_Config.Set("goto_chat", "/");
-  }
   if (m_Config.Get("cancel") == "KEY_CTRLC") {
     m_Config.Set("cancel", "KEY_NONE");
   }

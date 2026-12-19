@@ -41,7 +41,7 @@ void UiEntryView::Draw() {
       StrUtil::WordWrap(input, m_W, false, false, false, 2, inputPos, cy, cx);
 
   // Vim visual selection: compute anchor screen coords + selection ordering
-  bool selActive = m_Model->GetVimModeLocked() && m_Model->GetVimVisualLocked();
+  bool selActive = m_Model->GetVimVisualLocked();
   int selStartY = 0, selStartX = 0, selEndY = 0, selEndX = 0;
   if (selActive) {
     int ax = 0, ay = 0;

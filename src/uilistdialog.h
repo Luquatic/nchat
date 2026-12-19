@@ -14,7 +14,8 @@
 
 class UiListDialog : public UiDialog {
 public:
-  UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden);
+  UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden,
+               bool p_StartFiltering = false);
   virtual ~UiListDialog();
 
   bool Run();
@@ -33,8 +34,7 @@ private:
 
 protected:
   bool m_ShadeHidden = false;
-  bool m_VimMode = false;
-  bool m_FilterMode = true;
+  bool m_FilterMode = false;
   bool m_VimPendingG = false;
   bool m_Running = true;
   bool m_Result = false;

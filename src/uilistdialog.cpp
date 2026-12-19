@@ -20,9 +20,10 @@
 #include "uimodel.h"
 #include "uiview.h"
 
-UiListDialog::UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden)
+UiListDialog::UiListDialog(const UiDialogParams &p_Params, bool p_ShadeHidden,
+                           bool p_StartFiltering)
     : UiDialog(p_Params), m_ShadeHidden(p_ShadeHidden),
-      m_VimMode(UiConfig::GetBool("vim_mode")), m_FilterMode(!m_VimMode) {
+      m_FilterMode(p_StartFiltering) {
   m_Model->SetListDialogActive(true);
 }
 
@@ -99,7 +100,7 @@ void UiListDialog::KeyHandler(wint_t p_Key) {
     m_Model->SetTerminalActive(true);
   } else if (p_Key == keyTerminalFocusOut) {
     m_Model->SetTerminalActive(false);
-  } else if (m_VimMode && m_FilterMode && (p_Key == keyEscape)) {
+  } else if (m_FilterMode && (p_Key == keyEscape)) {
     m_FilterStr.clear();
     m_FilterMode = false;
     UpdateList();
@@ -107,56 +108,52 @@ void UiListDialog::KeyHandler(wint_t p_Key) {
   } else if ((p_Key == keyEscape) || (p_Key == keyCancel)) {
     m_Result = false;
     m_Running = false;
-  } else if (((p_Key == keyQuit) && (!m_VimMode || !m_FilterMode)) ||
-             (m_VimMode && !m_FilterMode && (p_Key == L'q'))) {
+  } else if (!m_FilterMode && ((p_Key == keyQuit) || (p_Key == L'q'))) {
     m_Result = false;
     m_Running = false;
-  } else if (m_VimMode && m_FilterMode && (p_Key == keyOk)) {
+  } else if (m_FilterMode && (p_Key == keyOk)) {
     m_FilterMode = false;
     UpdateFooter();
     OnSelect();
-  } else if (m_VimMode && !m_FilterMode && m_VimPendingG) {
+  } else if (!m_FilterMode && m_VimPendingG) {
     m_VimPendingG = false;
     if (p_Key == L'g') {
       m_Index = 0;
     }
-  } else if (m_VimMode && !m_FilterMode &&
+  } else if (!m_FilterMode &&
              (((p_Key >= L'1') && (p_Key <= L'9')) ||
               ((p_Key == L'0') && (m_VimCount > 0)))) {
     m_VimCount = (m_VimCount * 10) + (int)(p_Key - L'0');
     if (m_VimCount > 100000)
       m_VimCount = 100000;
     return;
-  } else if (m_VimMode && !m_FilterMode && (p_Key == L'g')) {
+  } else if (!m_FilterMode && (p_Key == L'g')) {
     m_VimPendingG = true;
     return;
-  } else if (m_VimMode && !m_FilterMode && (p_Key == L'G')) {
+  } else if (!m_FilterMode && (p_Key == L'G')) {
     m_Index = std::numeric_limits<int>::max();
   } else if ((p_Key == keyRight) || (p_Key == keyOk) ||
-             (m_VimMode && !m_FilterMode && (p_Key == L'l'))) {
+             (!m_FilterMode && (p_Key == L'l'))) {
     OnSelect();
   } else if (p_Key == keyOtherCommandsHelp) {
     m_Model->SetHelpOffset(m_Model->GetHelpOffset() + 1);
     m_Model->Draw();
     curs_set(0);
-  } else if ((p_Key == keyLeft) ||
-             (m_VimMode && !m_FilterMode && (p_Key == L'h'))) {
+  } else if ((p_Key == keyLeft) || (!m_FilterMode && (p_Key == L'h'))) {
     OnBack();
   } else if (p_Key == keyPrevPage) {
     m_Index -= m_H;
   } else if (p_Key == keyNextPage) {
     m_Index += m_H;
-  } else if ((p_Key == keyUp) ||
-             (m_VimMode && !m_FilterMode && (p_Key == L'k'))) {
+  } else if ((p_Key == keyUp) || (!m_FilterMode && (p_Key == L'k'))) {
     m_Index -= (p_Key == L'k') ? std::max(m_VimCount, 1) : 1;
-  } else if ((p_Key == keyDown) ||
-             (m_VimMode && !m_FilterMode && (p_Key == L'j'))) {
+  } else if ((p_Key == keyDown) || (!m_FilterMode && (p_Key == L'j'))) {
     m_Index += (p_Key == L'j') ? std::max(m_VimCount, 1) : 1;
   } else if (p_Key == keyHome) {
     m_Index = 0;
   } else if (p_Key == keyEnd) {
     m_Index = std::numeric_limits<int>::max();
-  } else if (m_VimMode && !m_FilterMode && (p_Key == L'/')) {
+  } else if (!m_FilterMode && (p_Key == L'/')) {
     m_FilterMode = true;
     UpdateFooter();
   } else if (m_FilterMode &&
@@ -269,11 +266,10 @@ void UiListDialog::UpdateFooter() {
   static const bool listdialogShowFilter =
       UiConfig::GetBool("listdialog_show_filter");
   if (listdialogShowFilter) {
-    if (m_VimMode && !m_FilterMode) {
+    if (!m_FilterMode) {
       SetFooter("Filter: / | Close: Esc");
     } else {
-      SetFooter("Filter: " + StrUtil::ToString(m_FilterStr) +
-                (m_VimMode ? " | Cancel: Esc" : ""));
+      SetFooter("Filter: " + StrUtil::ToString(m_FilterStr) + " | Cancel: Esc");
     }
   }
 }

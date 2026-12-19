@@ -26,15 +26,18 @@ void UiHelpView::Draw() {
   curs_set(0);
 
   std::wstring vimBadge;
-  if (m_Model->GetVimModeLocked()) {
-    if (m_Model->GetChatNavigationFocusedLocked()) {
-      vimBadge =
-          m_Model->GetChatNavigationFilteringLocked() ? L" FILTER " : L" LIST ";
-    } else if (m_Model->GetVimVisualLocked()) {
-      vimBadge = L" VISUAL ";
-    } else {
-      vimBadge = m_Model->GetVimInsertModeLocked() ? L" INSERT " : L" NORMAL ";
-    }
+  std::string badgeKey = "vim_normal";
+  if (m_Model->GetChatNavigationFocusedLocked()) {
+    vimBadge =
+        m_Model->GetChatNavigationFilteringLocked() ? L" FILTER " : L" LIST ";
+  } else if (m_Model->GetVimVisualLocked()) {
+    vimBadge = L" VISUAL ";
+    badgeKey = "vim_visual";
+  } else if (m_Model->GetVimInsertModeLocked()) {
+    vimBadge = L" INSERT ";
+    badgeKey = "vim_insert";
+  } else {
+    vimBadge = L" NORMAL ";
   }
 
   static std::wstring otherHelpItem = []() {
@@ -73,26 +76,7 @@ void UiHelpView::Draw() {
     std::vector<std::wstring> helpItems;
     AppendHelpItem("send_msg", "Save", helpItems);
     AppendHelpItem("cancel", "Cancel", helpItems);
-    return helpItems;
-  }();
-
-  static const std::vector<std::wstring> vimEditMessageHelpItems = []() {
-    std::vector<std::wstring> helpItems = editMessageHelpItems;
     AppendHelpItem("focus_chat_list", "ChatList", helpItems);
-    return helpItems;
-  }();
-
-  static std::vector<std::wstring> mainPreHelpItems = []() {
-    std::vector<std::wstring> helpItems;
-    AppendHelpItem("send_msg", "SendMsg", helpItems);
-    AppendHelpItem("next_chat", "NextChat", helpItems);
-    AppendHelpItem("unread_chat", "JumpUnrd", helpItems);
-
-    AppendHelpItem("quit", "Quit", helpItems);
-    AppendHelpItem("select_emoji", "AddEmoji", helpItems);
-    AppendHelpItem("goto_chat", "GotoChat", helpItems);
-    AppendHelpItem("transfer", "SendFile", helpItems);
-
     return helpItems;
   }();
 
@@ -132,6 +116,7 @@ void UiHelpView::Draw() {
 
   static std::vector<std::wstring> vimNormalPreHelpItems = []() {
     std::vector<std::wstring> helpItems = vimComposerHelpItems;
+    AppendHelpItem("goto_chat", "Go to Chat", helpItems);
     // helpItems.push_back(L"u Undo");
     // helpItems.push_back(L"vig SelectAll");
     // helpItems.push_back(L"j/k Chats");
@@ -206,45 +191,6 @@ void UiHelpView::Draw() {
     return helpItems;
   };
 
-  static std::vector<std::wstring> legacySelectHelpItems = []() {
-    std::vector<std::wstring> helpItems;
-    helpItems.insert(std::end(helpItems), std::begin(mainPreHelpItems),
-                     std::end(mainPreHelpItems));
-
-    AppendHelpItem("up", "PrevMsg", helpItems);
-    AppendHelpItem("down", "NextMsg", helpItems);
-
-    AppendHelpItem("delete_msg", "DelMsg", helpItems);
-    AppendHelpItem("edit_msg", "EditMsg", helpItems);
-    AppendHelpItem("open", "OpenFile", helpItems);
-    AppendHelpItem("save", "SaveFile", helpItems);
-    AppendHelpItem("open_link", "OpenLink", helpItems);
-
-    AppendHelpItem("jump_quoted", "JumpQuoted", helpItems);
-    AppendHelpItem("react", "AddReact", helpItems);
-    AppendHelpItem("open_msg", "ExtView", helpItems);
-    AppendHelpItem("forward_msg", "FwdMsg", helpItems);
-
-    helpItems.insert(std::end(helpItems), std::begin(mainPostHelpItems),
-                     std::end(mainPostHelpItems));
-    return helpItems;
-  }();
-
-  static std::vector<std::wstring> legacyDefaultHelpItems = []() {
-    std::vector<std::wstring> helpItems;
-    helpItems.insert(std::end(helpItems), std::begin(mainPreHelpItems),
-                     std::end(mainPreHelpItems));
-
-    AppendHelpItem("up", "SelectMsg", helpItems);
-    AppendHelpItem("delete_chat", "DelChat", helpItems);
-    AppendHelpItem("archive_chat", "ArcChat", helpItems);
-    AppendHelpItem("pin", "Pin", helpItems);
-
-    helpItems.insert(std::end(helpItems), std::begin(mainPostHelpItems),
-                     std::end(mainPostHelpItems));
-    return helpItems;
-  }();
-
   static std::vector<std::wstring> vimNormalSelectHelpItems = []() {
     std::vector<std::wstring> helpItems = vimNormalPreHelpItems;
     AppendHelpItem("open", "OpenMedia", helpItems);
@@ -318,9 +264,6 @@ void UiHelpView::Draw() {
   static std::vector<std::wstring> fileListDialogHelpViews;
   static std::vector<std::wstring> messageDialogHelpViews;
   static std::vector<std::wstring> editMessageHelpViews;
-  static std::vector<std::wstring> vimEditMessageHelpViews;
-  static std::vector<std::wstring> legacySelectHelpViews;
-  static std::vector<std::wstring> legacyDefaultHelpViews;
   static std::vector<std::wstring> vimNormalSelectHelpViews;
   static std::vector<std::wstring> vimInsertSelectHelpViews;
   static std::vector<std::wstring> vimNormalDefaultHelpViews;
@@ -345,12 +288,6 @@ void UiHelpView::Draw() {
         GetHelpViews(maxW, messageDialogHelpItems, otherHelpItem);
     editMessageHelpViews =
         GetHelpViews(maxW, editMessageHelpItems, otherHelpItem);
-    vimEditMessageHelpViews =
-        GetHelpViews(maxW, vimEditMessageHelpItems, otherHelpItem);
-    legacySelectHelpViews =
-        GetHelpViews(maxW, legacySelectHelpItems, otherHelpItem);
-    legacyDefaultHelpViews =
-        GetHelpViews(maxW, legacyDefaultHelpItems, otherHelpItem);
     vimNormalSelectHelpViews =
         GetHelpViews(maxW, vimNormalSelectHelpItems, otherHelpItem);
     vimInsertSelectHelpViews =
@@ -399,28 +336,21 @@ void UiHelpView::Draw() {
                 : (filtering ? chatFilterHelpViews : chatNavigationHelpViews);
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   } else if (m_Model->GetEditMessageActiveLocked()) {
-    const std::vector<std::wstring> &helpViews = m_Model->GetVimModeLocked()
-                                                     ? vimEditMessageHelpViews
-                                                     : editMessageHelpViews;
-    wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
+    wstr = editMessageHelpViews.at(m_Model->GetHelpOffsetLocked() %
+                                  editMessageHelpViews.size());
   } else if (m_Model->GetSelectMessageActiveLocked()) {
     const std::vector<std::wstring> &helpViews =
-        !m_Model->GetVimModeLocked() ? legacySelectHelpViews
-                                     : (m_Model->GetVimVisualLocked()
-                                            ? vimVisualSelectHelpViews
-                                            : (m_Model->GetVimInsertModeLocked()
-                                                   ? vimInsertSelectHelpViews
-                                                   : vimNormalSelectHelpViews));
+        m_Model->GetVimVisualLocked()
+            ? vimVisualSelectHelpViews
+            : (m_Model->GetVimInsertModeLocked() ? vimInsertSelectHelpViews
+                                               : vimNormalSelectHelpViews);
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   } else {
     const std::vector<std::wstring> &helpViews =
-        !m_Model->GetVimModeLocked()
-            ? legacyDefaultHelpViews
-            : (m_Model->GetVimVisualLocked()
-                   ? vimVisualDefaultHelpViews
-                   : (m_Model->GetVimInsertModeLocked()
-                          ? vimInsertDefaultHelpViews
-                          : vimNormalDefaultHelpViews));
+        m_Model->GetVimVisualLocked()
+            ? vimVisualDefaultHelpViews
+            : (m_Model->GetVimInsertModeLocked() ? vimInsertDefaultHelpViews
+                                               : vimNormalDefaultHelpViews);
     wstr = helpViews.at(m_Model->GetHelpOffsetLocked() % helpViews.size());
   }
 
@@ -429,20 +359,11 @@ void UiHelpView::Draw() {
 
   wattroff(m_Win, attribute | colorPair);
 
-  if (!vimBadge.empty()) {
-    std::string badgeKey = "vim_normal";
-    if (m_Model->GetChatNavigationFocusedLocked())
-      badgeKey = "vim_normal";
-    else if (m_Model->GetVimVisualLocked())
-      badgeKey = "vim_visual";
-    else if (m_Model->GetVimInsertModeLocked())
-      badgeKey = "vim_insert";
-    int badgePair = UiColorConfig::GetColorPair(badgeKey + "_color");
-    int badgeAttr = UiColorConfig::GetAttribute(badgeKey + "_attr");
-    wattron(m_Win, badgeAttr | badgePair);
-    UiDrawUtil::AddWStr(m_Win, 0, 0, vimBadge, m_W);
-    wattroff(m_Win, badgeAttr | badgePair);
-  }
+  int badgePair = UiColorConfig::GetColorPair(badgeKey + "_color");
+  int badgeAttr = UiColorConfig::GetAttribute(badgeKey + "_attr");
+  wattron(m_Win, badgeAttr | badgePair);
+  UiDrawUtil::AddWStr(m_Win, 0, 0, vimBadge, m_W);
+  wattroff(m_Win, badgeAttr | badgePair);
 
   wnoutrefresh(m_Win);
 }

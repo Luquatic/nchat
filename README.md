@@ -36,11 +36,14 @@ Features
 Fork-specific defaults
 ----------------------
 - `Enter` sends the composed message and `Shift Enter` inserts a line break
-- Vim mode starts enabled in Normal mode; use `i`, `a`, `A`, or `I` to insert
+- The composer uses Vim controls and starts in Normal mode; use `i`, `a`, `A`,
+  or `I` to insert
 - In Normal mode, `h`/`j`/`k`/`l` move through the compose entry,
   `gg`/`G` move to the first/last compose line, and `J`/`K` select a newer/older message
 - `Ctrl-H` focuses the chat list from any composer mode; `Ctrl-L` opens the
   highlighted chat and returns to the composer
+- `/` opens **Go to Chat** from the Normal-mode composer and filters in place
+  from the focused chat list
 - The status and help bars adapt to the active Vim mode
 - `Alt-u` describes the selected image when `describe_image_command` is set
 
@@ -80,9 +83,9 @@ Interactive Commands:
     Sh-Tab      previous chat
     Ctrl-f      jump to unread chat
     Ctrl-g      toggle show help bar
-    Ctrl-h      show and focus chat list (Vim mode)
-    Ctrl-l      open highlighted chat and return to composer (Vim mode)
-    /           open the chat picker (non-Vim mode)
+    Ctrl-h      show and focus chat list
+    Ctrl-l      open highlighted chat and return to composer
+    /           open Go to Chat (Normal composer) or filter the focused chat list
     Ctrl-p      toggle show top bar
     Ctrl-q      quit
     Ctrl-s      insert emoji
@@ -107,7 +110,7 @@ Interactive Commands:
     Alt-,       decrease contact list width
     Alt-.       increase contact list width
 
-See [Vim mode](#vim_mode) for chat list navigation, filtering, and remapping.
+See [Vim interface](#vim-interface) for chat list navigation, filtering, and remapping.
 
 Interactive Commands for Selected Message:
 
@@ -524,7 +527,6 @@ This configuration file holds general user interface settings. Default content:
     unread_indicator=*
     vim_insert_escape=jk
     vim_insert_escape_timeout_ms=250
-    vim_mode=1
 
 ### attachment_indicator
 
@@ -776,11 +778,11 @@ Specifies width of chat list.
 
 ### listdialog_show_filter
 
-Specifies whether list dialogs should display the search filter input by user.
-When `vim_mode=1`, list dialogs open in navigation mode: `h`, `j`, `k`, and
-`l` navigate, `/` enters filter mode, Enter selects the highlighted result, and
-Escape clears the filter. When `vim_mode=0`, typing filters the list immediately
-as before.
+Specifies whether list dialogs should display the search filter in their footer.
+**Go to Chat** opens with filtering active. Other list dialogs, including
+**Forward to Chat**, open in navigation mode: `h`, `j`, `k`, and `l` navigate,
+`/` enters filtering, Enter selects the highlighted result, and Esc clears the
+filter and returns to list navigation.
 
 ### mark_read_any_chat
 
@@ -945,13 +947,13 @@ Set this to an empty value to disable the sequence.
 Specifies how quickly the two `vim_insert_escape` characters must be entered.
 The default is `250` milliseconds.
 
-### vim_mode
+Vim interface
+-------------
 
-Specifies whether to enable vim-style modal editing in the message compose
-entry. Default `1` (enabled). The entry starts in normal mode; use `i`, `a`,
-`A`, or `I` to enter insert mode. The current mode is shown as a colored badge in
-the status bar (configurable via the `vim_*_color` / `vim_*_attr` keys in
-`color.conf`) and as a cursor shape (bar in insert, block in normal).
+The composer starts in Normal mode. Use `i`, `a`, `A`, or `I` to enter Insert
+mode. The help bar shows a colored mode badge (configurable via the
+`vim_*_color` / `vim_*_attr` keys in `color.conf`), and the cursor is a bar in
+Insert mode and a block in Normal mode.
 
 Supported commands in normal mode:
 
@@ -968,6 +970,13 @@ Visual mode (`v`) highlights the selection and applies `d c y x` to it.
 `vig` selects the entire compose buffer regardless of the cursor position.
 Up and Down navigate message history in both insert and normal modes.
 
+Press `/` in the Normal-mode composer to open **Go to Chat**, then type a chat
+name and press Enter to open the highlighted result. Esc clears the filter and
+returns to navigation in the picker; Esc again closes it. `/` types a literal
+slash in Insert mode. **Go to Chat** remains available with an unsent draft and
+is blocked while editing a sent message. Remap it with `goto_chat` in
+`key.conf`, or set `goto_chat=KEY_NONE` to disable it.
+
 Use `Ctrl-H` to show the chat list if it fits and focus it from any composer mode.
 In the focused list,
 `j`/`k` and the arrow keys move the highlight without changing the active chat;
@@ -977,9 +986,9 @@ list. While typing, use Up/Down or `Ctrl-N`/`Ctrl-P` to move through matches, an
 returns to the composer on successive presses. `q` returns to the composer
 outside filter input.
 
-Enter and `Ctrl-L` open the highlighted chat. If there is no highlight,
-`Ctrl-L` returns to the composer in the current chat. When editing a sent message,
-either key returns to that edit; finish or cancel it before switching chats.
+`Ctrl-L` opens the highlighted chat or returns to the composer in the current
+chat if there is no highlight. When editing a sent message, `Ctrl-L` returns to
+that edit; finish or cancel it before switching chats.
 Candidate matches are ranked by contiguous, word-boundary, early, and tightly
 grouped characters.
 
@@ -989,9 +998,7 @@ For an existing theme that leaves both colors unset, set `list_color_fg=gray`
 and `listborder_color_fg=green` in `color.conf` for the default contrast.
 
 If your terminal sends the same code for `Ctrl-H` and Backspace, rebind
-`focus_chat_list` in `key.conf`. If you previously used a custom `goto_chat`
-binding in Vim mode, move it to `focus_chat_list`. `goto_chat` still opens the
-legacy picker when `vim_mode=0`.
+`focus_chat_list` in `key.conf`.
 
 The old default `Ctrl-L` list toggle moves to `Alt-L` automatically. Existing
 bindings take precedence over conflicting new defaults. A custom `toggle_list`
