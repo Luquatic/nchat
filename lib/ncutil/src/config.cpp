@@ -34,14 +34,15 @@ static int64_t GetFileModTimeMs(const std::string &p_Path) {
 Config::Config() {}
 
 Config::Config(const std::string &p_Path,
-               const std::map<std::string, std::string> &p_Default)
+               const std::map<std::string, std::string> &p_Default,
+               bool p_WarnUnknown)
     : m_Map(p_Default) {
-  Load(p_Path);
+  Load(p_Path, p_WarnUnknown);
 }
 
 Config::~Config() {}
 
-void Config::Load(const std::string &p_Path) {
+void Config::Load(const std::string &p_Path, bool p_WarnUnknown) {
   m_Path = p_Path;
 
   m_FileModTimeMs = GetFileModTimeMs(p_Path);
@@ -70,7 +71,8 @@ void Config::Load(const std::string &p_Path) {
     StrUtil::Trim(param);
     if (m_Map.count(param) == 0) {
       // drop params not present in default map
-      LOG_WARNING("unknown param \"%s\"", param.c_str());
+      if (p_WarnUnknown)
+        LOG_WARNING("unknown param \"%s\"", param.c_str());
       continue;
     }
 

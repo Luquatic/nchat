@@ -14,7 +14,8 @@
 
 class UiChatListDialog : public UiListDialog {
 public:
-  UiChatListDialog(const UiDialogParams &p_Params);
+  UiChatListDialog(const UiDialogParams &p_Params,
+                   bool p_StartFiltering = false);
   virtual ~UiChatListDialog();
 
   UiChatListItem GetSelectedChatItem();

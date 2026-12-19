@@ -14,7 +14,8 @@
 #include "uiconfig.h"
 #include "uimodel.h"
 
-UiChatListDialog::UiChatListDialog(const UiDialogParams &p_Params) : UiListDialog(p_Params, false /*p_ShadeHidden*/) {
+UiChatListDialog::UiChatListDialog(const UiDialogParams &p_Params, bool p_StartFiltering)
+    : UiListDialog(p_Params, false /*p_ShadeHidden*/, p_StartFiltering) {
     m_ChatVec = m_Model->GetChatVec();
     UpdateList();
 }

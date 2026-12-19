@@ -15,10 +15,11 @@ class Config {
 public:
   Config();
   Config(const std::string &p_Path,
-         const std::map<std::string, std::string> &p_Default);
+         const std::map<std::string, std::string> &p_Default,
+         bool p_WarnUnknown = true);
   virtual ~Config();
 
-  void Load(const std::string &p_Path);
+  void Load(const std::string &p_Path, bool p_WarnUnknown = true);
   void Save() const;
   void Save(const std::string &p_Path) const;
   std::string Get(const std::string &p_Param) const;

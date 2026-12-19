@@ -61,7 +61,7 @@ void Ui::Init() {
   cbreak();
   UiConfig::GetBool("linefeed_on_enter") ? nl() : nonl();
   keypad(stdscr, TRUE);
-  set_escdelay(25); // minimize lag on bare ESC (vim_mode mode switch)
+  set_escdelay(25); // minimize lag on bare ESC when switching modes
   curs_set(0);
   timeout(0);
   EmojiList::Init();

@@ -59,7 +59,7 @@ private:
     void ClearVimVisualSelectionForChatChange();
     void SetVimInsertMode(bool p_Insert);
     bool GetVimInsertMode() const { return m_VimInsertMode; }
-    bool GetVimMode() const { return m_VimMode; }
+    bool IsVimNormalIdle() const;
     bool GetVimVisual() const { return m_VimVisual; }
     int GetVimVisualAnchor() const { return m_VimVisualAnchor; }
     // Motion engine: returns target index for a motion; sets
@@ -438,7 +438,6 @@ private:
 
     int m_HelpOffset = 0;
 
-    bool m_VimMode = false;
     bool m_VimInsertMode = false;
     std::wstring m_VimInsertEscape;
     int m_VimInsertEscapeTimeoutMs = 0;
@@ -552,7 +551,6 @@ public:
   int GetEntryPosLocked();
   std::wstring GetEntryStrLocked();
   bool GetVimInsertModeLocked();
-  bool GetVimModeLocked();
   bool GetVimVisualLocked();
   int GetVimVisualAnchorLocked();
   bool GetChatNavigationFocusedLocked();
@@ -606,7 +604,7 @@ private:
     return m_Impl;
   }
 
-  void OnKeyGotoChat();
+  bool OnKeyGotoChat();
   void OnKeyChatMute();
   std::vector<std::string> SelectFile();
   void OnKeyTransfer();

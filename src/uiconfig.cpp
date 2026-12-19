@@ -89,15 +89,11 @@ void UiConfig::Init() {
       {"unread_indicator", "*"},
       {"vim_insert_escape", "jj"},
       {"vim_insert_escape_timeout_ms", "250"},
-      {"vim_mode", "1"},
   };
 
   const std::string configPath(FileUtil::GetApplicationDir() +
                                std::string("/ui.conf"));
-  m_Config = Config(configPath, defaultConfig);
-  if (m_Config.Exist("undo_clear_input")) {
-    m_Config.Delete("undo_clear_input");
-  }
+  m_Config = Config(configPath, defaultConfig, false /*p_WarnUnknown*/);
 }
 
 void UiConfig::Cleanup() { m_Config.Save(); }
