@@ -19,7 +19,7 @@ Config UiConfig::m_Config;
 void UiConfig::Init() {
   const std::map<std::string, std::string> defaultConfig = {
       {"attachment_indicator", "\xF0\x9F\x93\x8E"},
-      {"attachment_image_max_height", "30"},
+      {"attachment_image_max_height", std::to_string(MaxAttachmentImageHeight)},
       {"attachment_open_command", ""},
       {"auto_compose_command", ""},
       {"auto_compose_enabled", "0"},

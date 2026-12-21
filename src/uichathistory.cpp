@@ -25,8 +25,7 @@ void UiChatHistory::SelectOlder(int p_VisibleCount) {
   m_Selection = std::min(m_Selection + 1, (int)m_Order.size() - 1);
   const int visibleCount = std::max(p_VisibleCount, 1);
   if ((m_Selection - m_Viewport) >= visibleCount) {
-    ++m_Viewport;
-    m_PageReturns.clear();
+    ShiftViewportForSelection(1);
   }
 }
 
@@ -36,8 +35,7 @@ bool UiChatHistory::SelectNewer() {
 
   m_Selection = std::max(m_Selection - 1, 0);
   if (m_Selection < m_Viewport) {
-    m_Viewport = m_Selection;
-    m_PageReturns.clear();
+    ShiftViewportForSelection(GetSelectionViewportOffset());
   }
   return true;
 }
@@ -152,6 +150,15 @@ const ChatMessage *UiChatHistory::FindMessage(const std::string &p_Id) const {
 const ChatMessage *
 UiChatHistory::MessageForCompose(int p_Index, bool p_FromSelection) const {
   return MessageAt(p_Index + (p_FromSelection ? m_Selection : 0));
+}
+
+int UiChatHistory::GetSelectionViewportOffset() const {
+  return m_Selection - m_Viewport;
+}
+
+void UiChatHistory::ShiftViewportForSelection(int p_Shift) {
+  m_Viewport += p_Shift;
+  m_PageReturns.clear();
 }
 
 UiChatHistory::VisibleEntry

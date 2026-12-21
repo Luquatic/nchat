@@ -13,6 +13,8 @@
 
 class UiConfig {
 public:
+  static constexpr int MaxAttachmentImageHeight = 6;
+
   static void Init();
   static void Cleanup();
   static void Save();

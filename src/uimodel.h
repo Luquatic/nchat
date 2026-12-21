@@ -564,7 +564,7 @@ public:
   bool GetListDialogActiveLocked();
   bool GetFileListDialogActiveLocked();
   bool GetMessageDialogActiveLocked();
-  const UiChatHistory &GetCurrentHistoryLocked();
+  UiChatHistory &GetCurrentHistoryLocked();
   std::string GetProfileDisplayNameLocked(const std::string &p_ProfileId);
   std::string GetProfileSuffixLocked(const std::string &p_ProfileId);
   bool GetSelectMessageActiveLocked();

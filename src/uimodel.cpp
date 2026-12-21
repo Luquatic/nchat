@@ -6218,7 +6218,7 @@ bool UiModel::GetMessageDialogActiveLocked() {
   return GetImpl().GetMessageDialogActive();
 }
 
-const UiChatHistory &UiModel::GetCurrentHistoryLocked() {
+UiChatHistory &UiModel::GetCurrentHistoryLocked() {
   nc_assert(m_ModelMutex.owns_lock());
   return GetImpl().CurrentHistory();
 }

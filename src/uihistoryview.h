@@ -12,6 +12,8 @@
 
 #include "uiviewbase.h"
 
+struct FileInfo;
+
 class UiHistoryView : public UiViewBase {
 public:
   UiHistoryView(const UiViewParams &p_Params);
@@ -31,9 +33,13 @@ private:
     int rows = 0;
   };
 
+  const ImageData *GetImage(const FileInfo &p_FileInfo, int p_MaxWidth,
+                            int p_AvailableRows);
+
   WINDOW *m_PaddedWin = nullptr;
   int m_PaddedH = 0;
   int m_PaddedW = 0;
   int m_HistoryShowCount = 0;
+  bool m_PresentedImages = false;
   std::unordered_map<std::string, ImageData> m_ImageData;
 };
