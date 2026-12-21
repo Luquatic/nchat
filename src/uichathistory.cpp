@@ -34,9 +34,7 @@ bool UiChatHistory::SelectNewer() {
     return false;
 
   m_Selection = std::max(m_Selection - 1, 0);
-  if (m_Selection < m_Viewport) {
-    ShiftViewportForSelection(GetSelectionViewportOffset());
-  }
+  IncludeNewerSelection();
   return true;
 }
 
@@ -154,6 +152,12 @@ UiChatHistory::MessageForCompose(int p_Index, bool p_FromSelection) const {
 
 int UiChatHistory::GetSelectionViewportOffset() const {
   return m_Selection - m_Viewport;
+}
+
+void UiChatHistory::IncludeNewerSelection() {
+  const int offset = GetSelectionViewportOffset();
+  if (offset < 0)
+    ShiftViewportForSelection(offset);
 }
 
 void UiChatHistory::ShiftViewportForSelection(int p_Shift) {

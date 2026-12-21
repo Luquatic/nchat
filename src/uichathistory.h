@@ -49,6 +49,7 @@ public:
   const ChatMessage *FindMessage(const std::string &p_Id) const;
   const ChatMessage *MessageForCompose(int p_Index, bool p_FromSelection) const;
   int GetSelectionViewportOffset() const;
+  void IncludeNewerSelection();
   void ShiftViewportForSelection(int p_Shift);
   VisibleEntry VisibleMessage(int p_Index, bool p_SelectionActive) const;
   // Newly inserted messages in input order; the pointers borrow from

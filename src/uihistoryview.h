@@ -31,6 +31,7 @@ private:
     std::string output;
     int cols = 0;
     int rows = 0;
+    bool usesKittyGraphics = false;
   };
 
   const ImageData *GetImage(const FileInfo &p_FileInfo, int p_MaxWidth,
@@ -41,5 +42,6 @@ private:
   int m_PaddedW = 0;
   int m_HistoryShowCount = 0;
   bool m_PresentedImages = false;
+  bool m_PresentedKittyImages = false;
   std::unordered_map<std::string, ImageData> m_ImageData;
 };

@@ -458,7 +458,7 @@ be used for debugging startup crash / hang regressions.
 This configuration file holds general user interface settings. Default content:
 
     attachment_indicator=📎
-    attachment_image_max_height=6
+    attachment_image_max_height=18
     attachment_open_command=
     away_status_indication=0
     auto_compose_command=
@@ -536,9 +536,9 @@ Specifies text to prefix attachment filenames in message view.
 ### attachment_image_max_height
 
 Specifies the maximum height in terminal rows for inline photo previews, up to
-the default of `6`. Previews appear automatically for downloaded photos when
-the history pane has at least three rows available after the message text and
-header. In shorter panes, **OpenMedia** can still open the attachment.
+the default of `18`. With `chafa` installed, downloaded photos appear automatically
+when the history pane has at least three rows available after the message text
+and header. In shorter panes, **OpenMedia** can still open the attachment.
 
 ### attachment_open_command
 

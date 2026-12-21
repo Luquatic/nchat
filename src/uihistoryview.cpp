@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <deque>
+#include <regex>
 #include <vector>
 
 #include "appconfig.h"
@@ -111,8 +112,8 @@ void UiHistoryView::Draw(bool p_PresentImages) {
 
   UiChatHistory &history = m_Model->GetCurrentHistoryLocked();
   const bool selectionActive = m_Model->GetSelectMessageActiveLocked();
-  if (selectionActive && (history.GetSelectionViewportOffset() < 0))
-    history.ShiftViewportForSelection(history.GetSelectionViewportOffset());
+  if (selectionActive)
+    history.IncludeNewerSelection();
   const int selectedIndex =
       selectionActive ? history.GetSelectionViewportOffset() : -1;
 
@@ -124,6 +125,7 @@ void UiHistoryView::Draw(bool p_PresentImages) {
     bool selected;
     std::vector<std::wstring> lines;
     bool hasReaction;
+    bool hasPhoto;
     const ImageData *image;
 
     // Include the header and the separator between messages.
@@ -195,6 +197,7 @@ void UiHistoryView::Draw(bool p_PresentImages) {
     // File attachment
     FileInfo fileInfo;
     const bool hasAttachment = !msg.fileInfo.empty();
+    bool hasPhoto = false;
     if (hasAttachment) {
       fileInfo = ProtocolUtil::FileInfoFromHex(msg.fileInfo);
       static const std::set<std::string> imageExtensions = {
@@ -202,8 +205,8 @@ void UiHistoryView::Draw(bool p_PresentImages) {
           ".jpg",  ".png", ".tif", ".tiff", ".webp"};
       const std::string fileExtension =
           StrUtil::ToLower(FileUtil::GetFileExt(fileInfo.filePath));
-      const bool isImage = (fileInfo.fileType.rfind("image/", 0) == 0) ||
-                           imageExtensions.count(fileExtension);
+      hasPhoto = (fileInfo.fileType.rfind("image/", 0) == 0) ||
+                 imageExtensions.count(fileExtension);
 
       // special case handling selection-triggered download, and handling
       // cache's old setting
@@ -212,7 +215,7 @@ void UiHistoryView::Draw(bool p_PresentImages) {
       static const bool isAttachmentPrefetchSelected =
           (AppConfig::GetNum("attachment_prefetch") ==
            AttachmentPrefetchSelected);
-      if (isImage || isAttachmentPrefetchAll ||
+      if (hasPhoto || isAttachmentPrefetchAll ||
           (isSelectedMessage && isAttachmentPrefetchSelected)) {
         if (!UiModel::IsAttachmentDownloaded(fileInfo) &&
             UiModel::IsAttachmentDownloadable(fileInfo)) {
@@ -328,13 +331,24 @@ void UiHistoryView::Draw(bool p_PresentImages) {
 
     if ((int)wlines.size() > maxMessageLines) {
       wlines.resize(maxMessageLines);
-      if (maxMessageLines > (hasAttachment ? 1 : 0))
-        wlines.back() = L"[...]";
+      static const std::wstring truncated = L"[...]";
+      if (hasAttachment && (maxMessageLines == 1)) {
+        const int filenameWidth =
+            std::max(maxContentWidth - StrUtil::WStringWidth(truncated) - 1, 0);
+        wlines.front() = StrUtil::TrimWString(wlines.front(), filenameWidth) +
+                         L" " + truncated;
+      } else if (maxMessageLines > 0) {
+        wlines.back() = truncated;
+      }
       hasReaction = false;
     }
 
-    MessageLayout layout{&msg, isSelectedMessage, std::move(wlines),
-                         hasReaction, image};
+    MessageLayout layout{&msg,
+                         isSelectedMessage,
+                         std::move(wlines),
+                         hasReaction,
+                         hasPhoto || image != nullptr,
+                         image};
     // The topmost message doesn't need a separator above it. If the
     // selection would be hidden, drop whole newer messages until it fits.
     if ((usedRows + layout.Height() > m_PaddedH + 1) && (index > selectedIndex))
@@ -352,11 +366,15 @@ void UiHistoryView::Draw(bool p_PresentImages) {
     history.ShiftViewportForSelection(viewportShift);
   m_HistoryShowCount = messages.size();
 
-  int y = m_PaddedH - 1;
+  int bottom = m_PaddedH - 1;
   for (const MessageLayout &layout : messages) {
     const ChatMessage &msg = *layout.message;
     const bool isSelectedMessage = layout.selected;
+    const bool highlightPhotoText = isSelectedMessage && layout.hasPhoto;
+    const bool highlightFullRow = isSelectedMessage && !layout.hasPhoto;
     const auto &wlines = layout.lines;
+    bottom -= layout.Height();
+    const int headerY = bottom + 2;
     int attributeText =
         isSelectedMessage ? attributeTextSelected : attributeTextNormal;
     int colorPairText = [&]() {
@@ -461,55 +479,63 @@ void UiHistoryView::Draw(bool p_PresentImages) {
     }
     const int messageX = msg.isOutgoing ? (m_PaddedW - messageWidth) : 0;
 
-    for (auto wline = wlines.rbegin(); wline != wlines.rend(); ++wline) {
-      if (layout.image && (wline == wlines.rend() - 1)) {
-        const int paddedX = m_X + ((m_X == 0) ? 0 : 1);
-        const int imageX = msg.isOutgoing ? m_PaddedW - layout.image->cols : 0;
-        y -= layout.image->rows;
-        imagePlacements.push_back(
-            {layout.image, m_Y + 2 + y, paddedX + imageX});
-      }
-
+    int y = headerY + 1;
+    for (auto wline = wlines.begin(); wline != wlines.end(); ++wline) {
       bool isAttachment = (wline->rfind(attachmentIndicator, 0) == 0);
       bool isQuote = (wline->rfind(quoteIndicator, 0) == 0);
-      bool isReaction = layout.hasReaction && (wline == wlines.rbegin());
+      bool isReaction = layout.hasReaction && (wline == wlines.end() - 1);
+      const bool highlightLine =
+          isSelectedMessage && (!layout.hasPhoto || (!isQuote && !isReaction));
 
-      int lineAttribute = attributeText;
+      int lineAttribute = highlightLine ? attributeText : attributeTextNormal;
       int lineColorPair = colorPairText;
-      if (isAttachment && !(isSelectedMessage && hasColorTextSelected)) {
+      if (isAttachment && !(highlightLine && hasColorTextSelected)) {
         lineColorPair = colorPairTextAttachment;
-      } else if (isQuote && !(isSelectedMessage && hasColorTextSelected)) {
+      } else if (isQuote && !(highlightLine && hasColorTextSelected)) {
         lineColorPair = colorPairTextQuoted;
       } else if (isReaction) {
-        lineAttribute =
-            isSelectedMessage ? attributeTextSelected : attributeTextNormal;
         lineColorPair = colorPairTextReaction;
       }
 
       const int lineWidth = msg.isOutgoing ? messageWidth : m_PaddedW;
       const std::wstring wdisp =
-          (isSelectedMessage || isReaction)
+          (highlightPhotoText || isReaction)
               ? StrUtil::TrimWString(*wline, lineWidth)
               : StrUtil::TrimPadWString(*wline, lineWidth);
+      if (highlightFullRow) {
+        mvwhline(m_PaddedWin, y, 0, ' ' | lineAttribute | lineColorPair,
+                 m_PaddedW);
+      }
       wattron(m_PaddedWin, lineAttribute | lineColorPair);
       if (lineWidth > 0)
         UiDrawUtil::AddWStr(m_PaddedWin, y, messageX, wdisp, lineWidth);
       wattroff(m_PaddedWin, lineAttribute | lineColorPair);
-      --y;
+      ++y;
+
+      if (layout.image && (wline == wlines.begin())) {
+        const int paddedX = m_X + ((m_X == 0) ? 0 : 1);
+        const int imageX = msg.isOutgoing ? m_PaddedW - layout.image->cols : 0;
+        imagePlacements.push_back(
+            {layout.image, m_Y + 1 + y, paddedX + imageX});
+        y += layout.image->rows;
+      }
     }
 
     wattron(m_PaddedWin, attributeName | colorPairName);
     const int headerWidth =
-        (msg.isOutgoing || isSelectedMessage)
+        (msg.isOutgoing || highlightPhotoText)
             ? std::min(StrUtil::WStringWidth(wheader), m_PaddedW)
             : m_PaddedW;
     const int headerX = msg.isOutgoing ? (m_PaddedW - headerWidth) : 0;
     std::wstring wdisp = StrUtil::TrimPadWString(wheader, headerWidth);
+    if (highlightFullRow) {
+      mvwhline(m_PaddedWin, headerY, 0, ' ' | attributeName | colorPairName,
+               m_PaddedW);
+    }
     if (headerWidth > 0)
-      UiDrawUtil::AddWStr(m_PaddedWin, y, headerX, wdisp, headerWidth);
+      UiDrawUtil::AddWStr(m_PaddedWin, headerY, headerX, wdisp, headerWidth);
 
     wattroff(m_PaddedWin, attributeName | colorPairName);
-    y -= 2;
   }
 
   // Chafa can write straight into terminal cells outside ncurses' screen
@@ -520,8 +546,9 @@ void UiHistoryView::Draw(bool p_PresentImages) {
   }
   wnoutrefresh(m_PaddedWin);
 
-  if (getenv("KITTY_WINDOW_ID") != nullptr) {
+  if (m_PresentedKittyImages || (getenv("KITTY_WINDOW_ID") != nullptr)) {
     printf("\033_Ga=d,d=A\033\\");
+    m_PresentedKittyImages = false;
   }
   const bool dialogActive = m_Model->GetListDialogActiveLocked() ||
                             m_Model->GetFileListDialogActiveLocked() ||
@@ -536,6 +563,7 @@ void UiHistoryView::Draw(bool p_PresentImages) {
       const ImageData &image = *placement.image;
       printf("\033[%d;%dH", placement.y + 1, placement.x + 1);
       fwrite(image.output.data(), 1, image.output.size(), stdout);
+      m_PresentedKittyImages |= image.usesKittyGraphics;
     }
     printf("\0338");
     m_PresentedImages = true;
@@ -572,20 +600,40 @@ UiHistoryView::GetImage(const FileInfo &p_FileInfo, int p_MaxWidth,
   if (!SysUtil::RunCommand(cmd, &output) || output.empty())
     return nullptr;
 
-  const size_t colsPos = output.find(",c=");
-  const size_t rowsPos = output.find(",r=");
-  const int cols = (colsPos == std::string::npos)
-                       ? p_MaxWidth
-                       : std::atoi(output.c_str() + colsPos + 3);
-  const int rows = (rowsPos == std::string::npos)
-                       ? maxImageHeight
-                       : std::atoi(output.c_str() + rowsPos + 3);
+  int cols = p_MaxWidth;
+  int rows = maxImageHeight;
+  const bool usesKittyGraphics = output.find("\033_Ga=T,") != std::string::npos;
+  const auto readDimension = [&](const std::string &key, int fallback) {
+    const size_t pos = output.find(key);
+    if (pos == std::string::npos)
+      return fallback;
+    return std::atoi(output.c_str() + pos + key.size());
+  };
+  if (usesKittyGraphics) {
+    cols = readDimension(",c=", cols);
+    rows = readDimension(",r=", rows);
+  } else if (output.find("\033]1337;File=") != std::string::npos) {
+    cols = readDimension(";width=", cols);
+    rows = readDimension(";height=", rows);
+  } else if (output.find("\033D") != std::string::npos) {
+    // Chafa's relative symbol output moves down once per row and back by
+    // the image width. Sixel output is in pixels, so retain its cell budget.
+    rows = 0;
+    for (size_t pos = output.find("\033D"); pos != std::string::npos;
+         pos = output.find("\033D", pos + 2))
+      ++rows;
+    static const std::regex columnMove("\033\\[([0-9]+)D");
+    std::smatch match;
+    if (std::regex_search(output, match, columnMove))
+      cols = std::atoi(match[1].str().c_str());
+  }
   if ((cols < 1) || (cols > p_MaxWidth) || (rows < 1) ||
       (rows > maxImageHeight))
     return nullptr;
 
   return &m_ImageData
-              .emplace(cacheKey, ImageData{std::move(output), cols, rows})
+              .emplace(cacheKey, ImageData{std::move(output), cols, rows,
+                                           usesKittyGraphics})
               .first->second;
 }
 
