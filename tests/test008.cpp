@@ -161,6 +161,40 @@ static void TestNavigationAppendsPastedFilter() {
   unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "bob");
 }
 
+static void TestNavigationAppendSelectsFirstRankedMatch() {
+  const std::vector<UiChatListItem> items = {Item("joanna", "Joanna"), Item("anna", "Anna")};
+  UiChatNavigation navigation;
+  navigation.Focus(items, "profile", "joanna");
+  navigation.BeginFilter();
+  navigation.AppendFilter(items, "profile", "joanna", L"ann");
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "anna");
+
+  navigation.Move(items, "profile", "joanna", 1);
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "joanna");
+
+  navigation.AppendFilter(items, "profile", "joanna", L'a');
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "anna");
+}
+
+static void TestNavigationBackspaceSelectsFirstRankedMatchUntilQueryIsEmpty() {
+  const std::vector<UiChatListItem> items = {Item("anna", "Anna"), Item("joanna", "Joanna")};
+  UiChatNavigation navigation;
+  navigation.Focus(items, "profile", "anna");
+  navigation.BeginFilter();
+  navigation.AppendFilter(items, "profile", "anna", L"an");
+  navigation.Move(items, "profile", "anna", 1);
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "joanna");
+
+  navigation.BackspaceFilter(items, "profile", "anna");
+  unittest::ExpectEqual(std::wstring, navigation.GetQuery(), L"a");
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "anna");
+
+  navigation.Move(items, "profile", "anna", 1);
+  navigation.BackspaceFilter(items, "profile", "anna");
+  unittest::ExpectEqual(std::wstring, navigation.GetQuery(), L"");
+  unittest::ExpectEqual(std::string, navigation.GetCandidate().chatId, "joanna");
+}
+
 static void TestNavigationRetainsCandidateAcrossReorder() {
   const std::vector<UiChatListItem> items = {Item("one", "One"),
                                              Item("two", "Two")};
@@ -264,6 +298,8 @@ int main() {
     TestNavigationMovesAndClamps();
     TestNavigationFilterTransitions();
     TestNavigationAppendsPastedFilter();
+    TestNavigationAppendSelectsFirstRankedMatch();
+    TestNavigationBackspaceSelectsFirstRankedMatchUntilQueryIsEmpty();
     TestNavigationRetainsCandidateAcrossReorder();
     TestNavigationFallsBackWhenCandidateDisappears();
     TestNavigationHandlesNoMatches();

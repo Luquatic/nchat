@@ -169,14 +169,20 @@ class UiChatNavigation {
     void AppendFilter(const std::vector<UiChatListItem> &p_Items, const std::string &p_ProfileId,
                       const std::string &p_ChatId, const std::wstring &p_Text) {
         m_Query += p_Text;
-        Reconcile(p_Items, p_ProfileId, p_ChatId);
+        if (p_Text.empty())
+            Reconcile(p_Items, p_ProfileId, p_ChatId);
+        else
+            First(p_Items, p_ProfileId, p_ChatId);
     }
 
     void BackspaceFilter(const std::vector<UiChatListItem> &p_Items, const std::string &p_ProfileId,
                          const std::string &p_ChatId) {
         if (!m_Query.empty())
             m_Query.pop_back();
-        Reconcile(p_Items, p_ProfileId, p_ChatId);
+        if (m_Query.empty())
+            Reconcile(p_Items, p_ProfileId, p_ChatId);
+        else
+            First(p_Items, p_ProfileId, p_ChatId);
     }
 
     void ClearFilter(const std::vector<UiChatListItem> &p_Items, const std::string &p_ProfileId,
